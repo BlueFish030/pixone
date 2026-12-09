@@ -1,0 +1,14 @@
+{
+  "name": "pixone",
+  "version": "0.1.0",
+  "description": "Pixone pixel-art preprocessing, GIF frame split, and sprite sheet generation prototype",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/verify.js"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  }
+}

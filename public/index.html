@@ -1,0 +1,1814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pixone — Image-to-Grid Preprocessing Test</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --panel: #171a23;
+      --border: #2a3040;
+      --text: #e6eaf2;
+      --muted: #8f9bb3;
+      --accent: #6c8cff;
+      --accent-hover: #8aa3ff;
+      --good: #3dd68c;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+    }
+    .container {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.02em;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1.4;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 16px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(108, 140, 255, 0.08);
+    }
+    .dropzone p {
+      margin: 4px 0;
+      font-size: 0.9rem;
+    }
+    .dropzone .hint {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-width: 0;
+    }
+    select, input[type="range"] {
+      width: 100%;
+      max-width: 100%;
+      background: #10131a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    .section-divider {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: 2px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+    }
+    .checkbox-row {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button {
+      background: var(--accent);
+      color: #0b0e14;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      max-width: 100%;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #232837;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.secondary:hover { background: #2d3448; }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .stages-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .stage-box {
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      width: 100%;
+    }
+    .stage-box.stage-output {
+      margin-bottom: 12px;
+    }
+    .stage-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      align-self: flex-start;
+    }
+    .preview-wrap {
+      width: 100%;
+      height: 210px;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+    .preview-wrap img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+      background-image:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 0 2px rgba(108, 140, 255, 0.65);
+    }
+    .preview-wrap img:not([src]),
+    .preview-wrap img[src=""] {
+      display: none;
+    }
+    .crop-stage-inner {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      max-height: 100%;
+    }
+    .crop-stage-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    #cropRegionOverlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    #cropRegionOverlay[hidden] {
+      display: none;
+    }
+    .sub-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .sub-panel[hidden] {
+      display: none;
+    }
+    .mini-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .mini-btn-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    button.mini {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      border-radius: 5px;
+    }
+    .region-toolbar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--good);
+    }
+    .region-toolbar[hidden] {
+      display: none;
+    }
+    .pixel-output-wrap {
+      width: 100%;
+      min-height: 140px;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow-x: auto;
+    }
+    .empty-hint {
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 16px;
+    }
+    #pixelCanvas {
+      display: block;
+      max-width: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background: transparent;
+      box-shadow: 0 0 0 1px var(--border);
+    }
+    #pixelCanvas.white-bg {
+      background: #ffffff;
+    }
+    #pixelCanvas[hidden] {
+      display: none;
+    }
+    .stage-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      align-self: flex-start;
+      word-break: break-word;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .metric {
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-width: 0;
+    }
+    .metric .label {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .metric .value {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-top: 4px;
+      color: var(--good);
+      word-break: break-word;
+    }
+    .palette {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .status {
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 20px;
+      word-break: break-word;
+    }
+    .status.error { color: #ff6b6b; }
+    .gif-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .gif-panel[hidden] {
+      display: none;
+    }
+    .frame-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+    .frame-thumb {
+      flex: 0 0 auto;
+      width: 56px;
+      height: 56px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+      overflow: hidden;
+      position: relative;
+    }
+    .frame-thumb.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(108, 140, 255, 0.55);
+    }
+    .frame-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      image-rendering: pixelated;
+      display: block;
+    }
+    .frame-thumb .frame-label {
+      position: absolute;
+      left: 2px;
+      bottom: 2px;
+      font-size: 0.62rem;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      padding: 1px 3px;
+      border-radius: 3px;
+    }
+    .sheet-preview-wrap {
+      width: 100%;
+      min-height: 120px;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+    }
+    .sheet-preview-wrap img {
+      max-width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background-image:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    }
+    .sheet-preview-wrap[hidden],
+    .sheet-preview-wrap img:not([src]),
+    .sheet-preview-wrap img[src=""] {
+      display: none;
+    }
+    .gif-play-wrap {
+      width: 100%;
+      min-height: 180px;
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #gifPlayCanvas {
+      display: block;
+      max-width: 100%;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background-image:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+    }
+    .gif-play-controls {
+      width: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .gif-play-controls .btn-row {
+      margin-top: 2px;
+    }
+    .gif-play-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .gif-play-grid label {
+      font-size: 0.78rem;
+    }
+    .gif-play-grid input[type="number"] {
+      width: 100%;
+      max-width: 100%;
+      background: #10131a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 8px;
+      font-size: 0.85rem;
+    }
+    .hover-info {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      min-height: 18px;
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+
+    @media (min-width: 640px) {
+      .stages-top {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      .metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+    }
+
+    @media (min-width: 768px) {
+      body { padding: 24px; }
+      header {
+        flex-direction: row;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: 20px;
+      }
+      h1 { font-size: 1.5rem; }
+      .subtitle { font-size: 0.92rem; }
+      .card { padding: 16px; }
+      .controls { gap: 14px; }
+      .stage-box { padding: 12px; }
+      .stage-box.stage-output { margin-bottom: 16px; }
+      .preview-wrap { height: 260px; }
+      .pixel-output-wrap { padding: 12px; }
+    }
+
+    @media (min-width: 900px) {
+      .layout {
+        grid-template-columns: 320px minmax(0, 1fr);
+        gap: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Pixone — Hybrid Sprite Pipeline</h1>
+        <div class="subtitle">Square Crop → Pre-Smooth → Grid Shrink + Detail Lines → Palette + Outline</div>
+      </div>
+      <div class="status" id="statusText">Ready</div>
+    </header>
+
+    <div class="layout">
+      <aside class="card controls">
+        <div class="dropzone" id="dropzone">
+          <p><strong>Drop an image here</strong> or click to browse</p>
+          <p class="hint">PNG, JPG, WebP, GIF supported</p>
+          <input type="file" id="fileInput" accept="image/*,.gif,image/gif" hidden />
+        </div>
+
+        <button class="secondary" id="sampleCatBtn" type="button">Load Sample Cat Image (480×360)</button>
+
+        <div class="gif-panel" id="gifPanel" hidden>
+          <div class="section-divider" style="margin-top:0;border-top:none;padding-top:0;">GIF Animation</div>
+          <div class="mini-hint" id="gifStatus">
+            Edit frame 0 with the panel controls, then apply those settings to every frame.
+          </div>
+          <div class="frame-strip" id="frameStrip"></div>
+          <label>
+            Sprite Sheet Columns
+            <select id="sheetColumns">
+              <option value="" selected>Auto (square-ish grid)</option>
+              <option value="4">4 columns</option>
+              <option value="8">8 columns</option>
+              <option value="16">16 columns</option>
+            </select>
+          </label>
+          <button id="applyGifBtn" type="button">Apply Settings to All Frames → Sprite Sheet</button>
+          <div class="btn-row">
+            <button class="secondary" id="downloadSheetBtn" type="button" disabled>Download Sheet</button>
+            <button class="secondary" id="downloadStripBtn" type="button" disabled>Download Strip</button>
+          </div>
+        </div>
+
+        <label>
+          Target Grid Size
+          <select id="gridSize">
+            <option value="8">8 × 8 (64 cells)</option>
+            <option value="16">16 × 16 (256 cells)</option>
+            <option value="32">32 × 32 (1,024 cells)</option>
+            <option value="64" selected>64 × 64 (4,096 cells)</option>
+            <option value="128">128 × 128 (16,384 cells)</option>
+          </select>
+        </label>
+
+        <label>
+          Square Crop Strategy
+          <select id="cropMode">
+            <option value="centre" selected>Centre Crop</option>
+            <option value="attention">Attention (Smart Subject Crop)</option>
+            <option value="entropy">Entropy (High-Detail Crop)</option>
+          </select>
+        </label>
+
+        <label>
+          Shrink Kernel (sharp resize)
+          <select id="kernel">
+            <option value="lanczos3" selected>lanczos3 (smooth average)</option>
+            <option value="nearest">nearest (hard pixel sampling)</option>
+            <option value="mitchell">mitchell</option>
+            <option value="cubic">cubic</option>
+            <option value="lanczos2">lanczos2</option>
+          </select>
+        </label>
+
+        <label>
+          Palette Color Limit (Optional)
+          <select id="maxColors">
+            <option value="">Unlimited (Full RGBA)</option>
+            <option value="64">64 colors</option>
+            <option value="32">32 colors</option>
+            <option value="16" selected>16 colors</option>
+            <option value="8">8 colors</option>
+          </select>
+        </label>
+
+        <label>
+          Dither Amount: <span id="ditherLabel">0.0</span>
+          <input type="range" id="dither" min="0" max="1" step="0.1" value="0" />
+        </label>
+
+        <div class="section-divider">Hybrid Sprite Filters</div>
+
+        <label>
+          Pre-Shrink Smoothing
+          <select id="smoothMode">
+            <option value="none">Off (Raw Image)</option>
+            <option value="kuwahara" selected>Kuwahara (Flat Cel Patches)</option>
+            <option value="bilateral">Bilateral (Edge-Preserving Denoise)</option>
+          </select>
+        </label>
+
+        <label>
+          Smoothing Radius
+          <select id="smoothRadius">
+            <option value="1">1px (Subtle)</option>
+            <option value="2" selected>2px (Balanced)</option>
+            <option value="3">3px (Strong Painterly)</option>
+          </select>
+        </label>
+
+        <label>
+          Detail Line Extraction (Sobel + Max-Pool)
+          <select id="detailMode">
+            <option value="off">Off</option>
+            <option value="darken" selected>Darken Creases (Natural)</option>
+            <option value="ink">Dark Ink Lines</option>
+            <option value="sketch">Sketch / Line-Art Only</option>
+          </select>
+        </label>
+
+        <label>
+          Edge Threshold: <span id="edgeThresholdLabel">30</span>
+          <input type="range" id="edgeThreshold" min="10" max="75" step="1" value="30" />
+        </label>
+
+        <label>
+          Line Strength: <span id="lineStrengthLabel">0.65</span>
+          <input type="range" id="lineStrength" min="0.2" max="1" step="0.05" value="0.65" />
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="thinLines" checked />
+          Thin detail lines (1px NMS)
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="highlightEnabled" checked />
+          Preserve White / Eye Highlights
+        </label>
+
+        <div class="sub-panel" id="highlightControls">
+          <label>
+            Highlight Strength: <span id="highlightPreserveLabel">0.85</span>
+            <input type="range" id="highlightPreserve" min="0.1" max="1" step="0.05" value="0.85" />
+          </label>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="highlightAreaOnly" />
+            Only apply in selected area(s)
+          </label>
+
+          <div class="sub-panel" id="highlightAreaBox" hidden>
+            <div class="mini-hint" id="highlightAreaStatus">
+              Drag on "2. Square Cropped" to select eye/detail area(s). (0 selected)
+            </div>
+            <div class="mini-btn-row">
+              <button class="secondary mini" id="undoRegionBtn" type="button" disabled>Undo</button>
+              <button class="secondary mini" id="clearRegionsBtn" type="button" disabled>Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <label>
+          Silhouette Outline (1px Border)
+          <select id="outlineMode">
+            <option value="none">Off</option>
+            <option value="selout" selected>Selective Darkened (Sel-Out)</option>
+            <option value="black">Solid Dark Black</option>
+          </select>
+        </label>
+
+        <label>
+          Outline Corners
+          <select id="outlineNeighbors">
+            <option value="4" selected>4-Neighbor (Crisp Pixel Corners)</option>
+            <option value="8">8-Neighbor (Rounded / Thick)</option>
+          </select>
+        </label>
+
+        <div class="section-divider">Preview</div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="showGridLines" checked />
+          Show cell grid lines on preview
+        </label>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="whiteBgPreview" />
+          Show white background under result
+        </label>
+
+        <button id="processBtn" type="button" disabled>Run Sharp Pipeline</button>
+
+        <div class="btn-row">
+          <button class="secondary" id="downloadPngBtn" type="button" disabled>Download PNG</button>
+          <button class="secondary" id="downloadJsonBtn" type="button" disabled>Download Grid JSON</button>
+        </div>
+      </aside>
+
+      <main class="card">
+        <div class="stages-top">
+          <div class="stage-box">
+            <div class="stage-title">1. Original Input</div>
+            <div class="preview-wrap"><img id="origPreview" alt="Original preview" /></div>
+            <div class="stage-meta" id="origMeta">—</div>
+          </div>
+
+          <div class="stage-box">
+            <div class="stage-title">2. Square Cropped</div>
+            <div class="preview-wrap" id="cropPreviewWrap">
+              <div class="crop-stage-inner" id="cropStageInner">
+                <img id="cropPreview" alt="Square crop preview" />
+                <canvas id="cropRegionOverlay" hidden></canvas>
+              </div>
+            </div>
+            <div class="region-toolbar" id="cropRegionToolbar" hidden>
+              <span id="cropRegionHint">Drag on image to add highlight area</span>
+              <div class="mini-btn-row">
+                <button class="secondary mini" id="stageUndoRegionBtn" type="button" disabled>Undo</button>
+                <button class="secondary mini" id="stageClearRegionsBtn" type="button" disabled>Clear</button>
+              </div>
+            </div>
+            <div class="stage-meta" id="cropMeta">—</div>
+          </div>
+        </div>
+
+        <div class="stage-box stage-output">
+          <div class="stage-title">3. Pixel Grid Output <span id="frameEditLabel" style="font-weight:400;color:var(--muted)"></span></div>
+          <div class="pixel-output-wrap" id="pixelOutputWrap">
+            <span class="empty-hint" id="pixelEmptyHint">Upload an image or load the sample cat to preview the grid</span>
+            <canvas id="pixelCanvas" width="256" height="256" hidden></canvas>
+          </div>
+          <div class="stage-meta" id="outMeta">—</div>
+        </div>
+
+        <div class="stage-box stage-output" id="spriteSheetStage" hidden>
+          <div class="stage-title">4. GIF Sprite Sheet</div>
+          <div class="sheet-preview-wrap" id="sheetPreviewWrap">
+            <img id="sheetPreview" alt="Sprite sheet preview" />
+          </div>
+          <div class="stage-meta" id="sheetMeta">—</div>
+        </div>
+
+        <div class="stage-box stage-output" id="gifPlayStage" hidden>
+          <div class="stage-title">5. Pixel GIF Preview</div>
+          <div class="gif-play-wrap">
+            <canvas id="gifPlayCanvas" width="256" height="256"></canvas>
+          </div>
+          <div class="gif-play-controls">
+            <div class="btn-row">
+              <button id="gifPlayToggleBtn" type="button">Pause</button>
+              <button class="secondary" id="gifPlayResetBtn" type="button">Reset</button>
+            </div>
+            <label>
+              Speed: <span id="gifSpeedLabel">1.0×</span>
+              <input type="range" id="gifSpeed" min="0.1" max="4" step="0.1" value="1" />
+            </label>
+            <div class="gif-play-grid">
+              <label>
+                Frame From
+                <input type="number" id="gifFrameFrom" min="0" value="0" />
+              </label>
+              <label>
+                Frame To
+                <input type="number" id="gifFrameTo" min="0" value="0" />
+              </label>
+              <label>
+                Crop X (cells)
+                <input type="number" id="gifCropX" min="0" value="0" />
+              </label>
+              <label>
+                Crop Y (cells)
+                <input type="number" id="gifCropY" min="0" value="0" />
+              </label>
+              <label>
+                View W (cells)
+                <input type="number" id="gifCropW" min="1" value="64" />
+              </label>
+              <label>
+                View H (cells)
+                <input type="number" id="gifCropH" min="1" value="64" />
+              </label>
+            </div>
+          </div>
+          <div class="stage-meta" id="gifPlayMeta">—</div>
+        </div>
+
+        <div class="hover-info" id="hoverInfo">Hover over the Pixel Grid Output to inspect cell (x, y) &amp; color</div>
+
+        <div class="metrics">
+          <div class="metric"><div class="label">Total Server Time</div><div class="value" id="mTotal">—</div></div>
+          <div class="metric"><div class="label">Crop Time</div><div class="value" id="mCrop">—</div></div>
+          <div class="metric"><div class="label">Smooth Time</div><div class="value" id="mSmooth">—</div></div>
+          <div class="metric"><div class="label">Shrink Time</div><div class="value" id="mResize">—</div></div>
+          <div class="metric"><div class="label">Edges / Outline</div><div class="value" id="mEdges">—</div></div>
+          <div class="metric"><div class="label">Quantize Time</div><div class="value" id="mQuant">—</div></div>
+          <div class="metric"><div class="label">Unique Colors</div><div class="value" id="mColors">—</div></div>
+          <div class="metric"><div class="label">Output PNG Size</div><div class="value" id="mBytes">—</div></div>
+        </div>
+
+        <div>
+          <div class="stage-title" style="margin-bottom: 6px;">Extracted Palette (first 64 shown)</div>
+          <div class="palette" id="paletteBox"></div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const sampleCatBtn = document.getElementById('sampleCatBtn');
+    const processBtn = document.getElementById('processBtn');
+    const downloadPngBtn = document.getElementById('downloadPngBtn');
+    const downloadJsonBtn = document.getElementById('downloadJsonBtn');
+    const gifPanel = document.getElementById('gifPanel');
+    const gifStatus = document.getElementById('gifStatus');
+    const frameStrip = document.getElementById('frameStrip');
+    const sheetColumnsEl = document.getElementById('sheetColumns');
+    const applyGifBtn = document.getElementById('applyGifBtn');
+    const downloadSheetBtn = document.getElementById('downloadSheetBtn');
+    const downloadStripBtn = document.getElementById('downloadStripBtn');
+    const frameEditLabel = document.getElementById('frameEditLabel');
+    const spriteSheetStage = document.getElementById('spriteSheetStage');
+    const sheetPreview = document.getElementById('sheetPreview');
+    const sheetMeta = document.getElementById('sheetMeta');
+    const gifPlayStage = document.getElementById('gifPlayStage');
+    const gifPlayCanvas = document.getElementById('gifPlayCanvas');
+    const gifPlayCtx = gifPlayCanvas.getContext('2d');
+    const gifPlayToggleBtn = document.getElementById('gifPlayToggleBtn');
+    const gifPlayResetBtn = document.getElementById('gifPlayResetBtn');
+    const gifSpeedEl = document.getElementById('gifSpeed');
+    const gifSpeedLabel = document.getElementById('gifSpeedLabel');
+    const gifFrameFromEl = document.getElementById('gifFrameFrom');
+    const gifFrameToEl = document.getElementById('gifFrameTo');
+    const gifCropXEl = document.getElementById('gifCropX');
+    const gifCropYEl = document.getElementById('gifCropY');
+    const gifCropWEl = document.getElementById('gifCropW');
+    const gifCropHEl = document.getElementById('gifCropH');
+    const gifPlayMeta = document.getElementById('gifPlayMeta');
+    const statusText = document.getElementById('statusText');
+
+    const gridSizeEl = document.getElementById('gridSize');
+    const cropModeEl = document.getElementById('cropMode');
+    const kernelEl = document.getElementById('kernel');
+    const maxColorsEl = document.getElementById('maxColors');
+    const ditherEl = document.getElementById('dither');
+    const ditherLabel = document.getElementById('ditherLabel');
+    const smoothModeEl = document.getElementById('smoothMode');
+    const smoothRadiusEl = document.getElementById('smoothRadius');
+    const detailModeEl = document.getElementById('detailMode');
+    const edgeThresholdEl = document.getElementById('edgeThreshold');
+    const edgeThresholdLabel = document.getElementById('edgeThresholdLabel');
+    const lineStrengthEl = document.getElementById('lineStrength');
+    const lineStrengthLabel = document.getElementById('lineStrengthLabel');
+    const thinLinesEl = document.getElementById('thinLines');
+    const highlightEnabledEl = document.getElementById('highlightEnabled');
+    const highlightControlsEl = document.getElementById('highlightControls');
+    const highlightPreserveEl = document.getElementById('highlightPreserve');
+    const highlightPreserveLabel = document.getElementById('highlightPreserveLabel');
+    const highlightAreaOnlyEl = document.getElementById('highlightAreaOnly');
+    const highlightAreaBoxEl = document.getElementById('highlightAreaBox');
+    const highlightAreaStatusEl = document.getElementById('highlightAreaStatus');
+    const undoRegionBtn = document.getElementById('undoRegionBtn');
+    const clearRegionsBtn = document.getElementById('clearRegionsBtn');
+    const outlineModeEl = document.getElementById('outlineMode');
+    const outlineNeighborsEl = document.getElementById('outlineNeighbors');
+    const showGridLinesEl = document.getElementById('showGridLines');
+    const whiteBgPreviewEl = document.getElementById('whiteBgPreview');
+
+    const origPreview = document.getElementById('origPreview');
+    const cropPreviewWrap = document.getElementById('cropPreviewWrap');
+    const cropStageInner = document.getElementById('cropStageInner');
+    const cropPreview = document.getElementById('cropPreview');
+    const cropRegionOverlay = document.getElementById('cropRegionOverlay');
+    const cropCtx = cropRegionOverlay.getContext('2d');
+    const cropRegionToolbar = document.getElementById('cropRegionToolbar');
+    const cropRegionHint = document.getElementById('cropRegionHint');
+    const stageUndoRegionBtn = document.getElementById('stageUndoRegionBtn');
+    const stageClearRegionsBtn = document.getElementById('stageClearRegionsBtn');
+    const pixelOutputWrap = document.getElementById('pixelOutputWrap');
+    const pixelEmptyHint = document.getElementById('pixelEmptyHint');
+    const pixelCanvas = document.getElementById('pixelCanvas');
+    const ctx = pixelCanvas.getContext('2d');
+
+    const origMeta = document.getElementById('origMeta');
+    const cropMeta = document.getElementById('cropMeta');
+    const outMeta = document.getElementById('outMeta');
+    const hoverInfo = document.getElementById('hoverInfo');
+    const paletteBox = document.getElementById('paletteBox');
+
+    let currentImageBase64 = null;
+    let lastResult = null;
+    let highlightRegions = [];
+    let dragRegion = null;
+    let gifSourceBase64 = null;
+    let gifFrameInfo = null;
+    let lastGifResult = null;
+    let gifPlayer = {
+      images: [],
+      playing: false,
+      timerId: null,
+      index: 0,
+      cellSize: 64,
+    };
+
+    function stopGifPlayer() {
+      if (gifPlayer.timerId !== null) {
+        clearTimeout(gifPlayer.timerId);
+        gifPlayer.timerId = null;
+      }
+      gifPlayer.playing = false;
+      gifPlayToggleBtn.textContent = 'Play';
+    }
+
+    function clearGifMode() {
+      stopGifPlayer();
+      gifSourceBase64 = null;
+      gifFrameInfo = null;
+      lastGifResult = null;
+      gifPlayer.images = [];
+      gifPlayer.index = 0;
+      gifPanel.hidden = true;
+      frameStrip.innerHTML = '';
+      frameEditLabel.textContent = '';
+      spriteSheetStage.hidden = true;
+      gifPlayStage.hidden = true;
+      sheetPreview.removeAttribute('src');
+      downloadSheetBtn.disabled = true;
+      downloadStripBtn.disabled = true;
+      gifPlayMeta.textContent = '—';
+    }
+
+    function renderGifFrameStrip(frames, activeIndex = 0) {
+      frameStrip.innerHTML = '';
+      frames.forEach((frame) => {
+        const thumb = document.createElement('div');
+        const isActive = frame.index === activeIndex;
+        thumb.className = 'frame-thumb' + (isActive ? ' active' : '');
+        thumb.dataset.frameIndex = String(frame.index);
+        thumb.title = `Frame ${frame.index} • ${frame.delayMs}ms`;
+        const img = document.createElement('img');
+        img.src = frame.dataUrl;
+        img.alt = `Frame ${frame.index}`;
+        const label = document.createElement('span');
+        label.className = 'frame-label';
+        label.textContent = String(frame.index);
+        thumb.appendChild(img);
+        thumb.appendChild(label);
+        frameStrip.appendChild(thumb);
+      });
+    }
+
+    function highlightGifFrameStrip(activeIndex) {
+      frameStrip.querySelectorAll('.frame-thumb').forEach((thumb) => {
+        thumb.classList.toggle('active', Number(thumb.dataset.frameIndex) === activeIndex);
+      });
+    }
+
+    function getGifPlayRange() {
+      const maxIdx = Math.max(0, (lastGifResult?.frameCount || 1) - 1);
+      let from = Math.max(0, Math.min(maxIdx, Math.round(Number(gifFrameFromEl.value) || 0)));
+      let to = Math.max(0, Math.min(maxIdx, Math.round(Number(gifFrameToEl.value) || 0)));
+      if (to < from) {
+        const swap = from;
+        from = to;
+        to = swap;
+      }
+      gifFrameFromEl.value = String(from);
+      gifFrameToEl.value = String(to);
+      return { from, to };
+    }
+
+    function getGifCropRect() {
+      const cellSize = gifPlayer.cellSize || 64;
+      let x = Math.max(0, Math.round(Number(gifCropXEl.value) || 0));
+      let y = Math.max(0, Math.round(Number(gifCropYEl.value) || 0));
+      x = Math.min(cellSize - 1, x);
+      y = Math.min(cellSize - 1, y);
+      let w = Math.max(1, Math.round(Number(gifCropWEl.value) || cellSize));
+      let h = Math.max(1, Math.round(Number(gifCropHEl.value) || cellSize));
+      w = Math.min(w, cellSize - x);
+      h = Math.min(h, cellSize - y);
+      gifCropXEl.value = String(x);
+      gifCropYEl.value = String(y);
+      gifCropWEl.value = String(w);
+      gifCropHEl.value = String(h);
+      return { x, y, w, h };
+    }
+
+    function drawGifPlayerFrame(frameIndex) {
+      if (!gifPlayer.images.length) return;
+      const img = gifPlayer.images[frameIndex];
+      if (!img || !img.complete) return;
+
+      const crop = getGifCropRect();
+      const wrapWidth = gifPlayCanvas.parentElement?.clientWidth
+        ? gifPlayCanvas.parentElement.clientWidth - 24
+        : 240;
+      const targetCss = Math.max(96, Math.min(420, wrapWidth));
+      const scale = Math.max(1, Math.floor(targetCss / Math.max(crop.w, crop.h)));
+      const cssW = crop.w * scale;
+      const cssH = crop.h * scale;
+      const dpr = window.devicePixelRatio || 1;
+
+      gifPlayCanvas.width = Math.round(cssW * dpr);
+      gifPlayCanvas.height = Math.round(cssH * dpr);
+      gifPlayCanvas.style.width = `${cssW}px`;
+      gifPlayCanvas.style.height = `${cssH}px`;
+
+      gifPlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      gifPlayCtx.imageSmoothingEnabled = false;
+      gifPlayCtx.clearRect(0, 0, cssW, cssH);
+      gifPlayCtx.drawImage(
+        img,
+        crop.x,
+        crop.y,
+        crop.w,
+        crop.h,
+        0,
+        0,
+        cssW,
+        cssH
+      );
+
+      const speed = Number(gifSpeedEl.value) || 1;
+      const delay = lastGifResult?.frames?.[frameIndex]?.delayMs ?? 100;
+      gifPlayMeta.textContent =
+        `Frame ${frameIndex} / ${gifPlayer.images.length - 1} • crop (${crop.x},${crop.y}) ${crop.w}×${crop.h} • ` +
+        `${speed.toFixed(1)}× (${Math.max(16, Math.round(delay / speed))} ms)`;
+
+      highlightGifFrameStrip(frameIndex);
+    }
+
+    function scheduleNextGifFrame() {
+      if (!gifPlayer.playing || !lastGifResult) return;
+      const { from, to } = getGifPlayRange();
+      if (gifPlayer.index < from || gifPlayer.index > to) {
+        gifPlayer.index = from;
+      }
+
+      drawGifPlayerFrame(gifPlayer.index);
+
+      const baseDelay = lastGifResult.frames[gifPlayer.index]?.delayMs ?? 100;
+      const speed = Math.max(0.1, Number(gifSpeedEl.value) || 1);
+      const waitMs = Math.max(16, Math.round(baseDelay / speed));
+
+      gifPlayer.timerId = setTimeout(() => {
+        gifPlayer.index += 1;
+        if (gifPlayer.index > to) gifPlayer.index = from;
+        scheduleNextGifFrame();
+      }, waitMs);
+    }
+
+    function startGifPlayer() {
+      if (!lastGifResult?.frames?.length || !gifPlayer.images.length) return;
+      stopGifPlayer();
+      const { from } = getGifPlayRange();
+      if (gifPlayer.index < from) gifPlayer.index = from;
+      gifPlayer.playing = true;
+      gifPlayToggleBtn.textContent = 'Pause';
+      scheduleNextGifFrame();
+    }
+
+    function resetGifPlayer() {
+      stopGifPlayer();
+      const { from } = getGifPlayRange();
+      gifPlayer.index = from;
+      drawGifPlayerFrame(gifPlayer.index);
+      startGifPlayer();
+    }
+
+    function loadGifPlayerImages(frames, cellSize) {
+      stopGifPlayer();
+      gifPlayer.cellSize = cellSize || 64;
+      gifPlayer.index = 0;
+      gifPlayer.images = [];
+
+      const maxIdx = Math.max(0, frames.length - 1);
+      gifFrameFromEl.min = 0;
+      gifFrameFromEl.max = maxIdx;
+      gifFrameToEl.min = 0;
+      gifFrameToEl.max = maxIdx;
+      gifFrameFromEl.value = '0';
+      gifFrameToEl.value = String(maxIdx);
+      gifCropXEl.max = Math.max(0, gifPlayer.cellSize - 1);
+      gifCropYEl.max = Math.max(0, gifPlayer.cellSize - 1);
+      gifCropWEl.max = gifPlayer.cellSize;
+      gifCropHEl.max = gifPlayer.cellSize;
+      gifCropXEl.value = '0';
+      gifCropYEl.value = '0';
+      gifCropWEl.value = String(gifPlayer.cellSize);
+      gifCropHEl.value = String(gifPlayer.cellSize);
+      gifSpeedEl.value = '1';
+      gifSpeedLabel.textContent = '1.0×';
+
+      return Promise.all(
+        frames.map(
+          (frame) =>
+            new Promise((resolve, reject) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => reject(new Error(`Failed to load frame ${frame.index}`));
+              img.src = frame.dataUrl;
+            })
+        )
+      ).then((images) => {
+        gifPlayer.images = images;
+        gifPlayStage.hidden = false;
+        gifPlayer.index = 0;
+        drawGifPlayerFrame(0);
+        startGifPlayer();
+      });
+    }
+
+    function collectPipelineOptions(extra = {}) {
+      return {
+        gridSize: Number(gridSizeEl.value),
+        cropMode: cropModeEl.value,
+        kernel: kernelEl.value,
+        maxColors: maxColorsEl.value === '' ? null : Number(maxColorsEl.value),
+        dither: Number(ditherEl.value),
+        smoothMode: smoothModeEl.value,
+        smoothRadius: Number(smoothRadiusEl.value),
+        detailMode: detailModeEl.value,
+        edgeThreshold: Number(edgeThresholdEl.value),
+        lineStrength: Number(lineStrengthEl.value),
+        thinLines: thinLinesEl.checked,
+        outlineMode: outlineModeEl.value,
+        outlineNeighbors: Number(outlineNeighborsEl.value),
+        highlightPreserve: highlightEnabledEl.checked ? Number(highlightPreserveEl.value) : 0,
+        highlightRegions:
+          highlightEnabledEl.checked && highlightAreaOnlyEl.checked
+            ? highlightRegions
+            : null,
+        ...extra,
+      };
+    }
+
+    function setStatus(msg, isError = false) {
+      statusText.textContent = msg;
+      statusText.className = isError ? 'status error' : 'status';
+    }
+
+    function loadImageBase64(dataUrl, { keepGif = false } = {}) {
+      currentImageBase64 = dataUrl;
+      origPreview.src = dataUrl;
+      highlightRegions = [];
+      dragRegion = null;
+      if (!keepGif) clearGifMode();
+      processBtn.disabled = false;
+      syncControlStates();
+      runPipeline();
+    }
+
+    async function loadGifBase64(dataUrl) {
+      setStatus('Extracting GIF frames...');
+      processBtn.disabled = true;
+      applyGifBtn.disabled = true;
+      try {
+        const res = await fetch('/api/gif/frames', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: dataUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'GIF frame extraction failed');
+
+        gifSourceBase64 = dataUrl;
+        gifFrameInfo = data;
+        lastGifResult = null;
+        stopGifPlayer();
+        gifPlayer.images = [];
+        gifPanel.hidden = false;
+        spriteSheetStage.hidden = true;
+        gifPlayStage.hidden = true;
+        sheetPreview.removeAttribute('src');
+        downloadSheetBtn.disabled = true;
+        downloadStripBtn.disabled = true;
+        renderGifFrameStrip(data.frames);
+        frameEditLabel.textContent = `(editing frame 0 of ${data.frameCount})`;
+        gifStatus.textContent = `${data.frameCount} frames extracted (${data.input.width}×${data.input.height}${data.input.truncated ? ', truncated' : ''}). Tune settings on frame 0, then apply to all.`;
+        applyGifBtn.disabled = false;
+
+        // Put frame 0 into the existing panel pipeline for editing.
+        loadImageBase64(data.firstFrameDataUrl, { keepGif: true });
+        setStatus(`GIF ready — ${data.frameCount} frames. Editing first frame.`);
+      } catch (err) {
+        clearGifMode();
+        setStatus(err.message, true);
+        processBtn.disabled = false;
+      }
+    }
+
+    // Generate a 480x360 rectangular sample cat illustration on canvas
+    function createSampleCat() {
+      const c = document.createElement('canvas');
+      c.width = 480;
+      c.height = 360;
+      const g = c.getContext('2d');
+
+      // Sky / room background gradient
+      const bg = g.createLinearGradient(0, 0, 0, 360);
+      bg.addColorStop(0, '#4f6d9a');
+      bg.addColorStop(1, '#2d3b55');
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 480, 360);
+
+      // Floor
+      g.fillStyle = '#c49a6c';
+      g.fillRect(0, 275, 480, 85);
+
+      // Tail
+      g.strokeStyle = '#e58e49';
+      g.lineWidth = 24;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(300, 265);
+      g.bezierCurveTo(375, 255, 380, 185, 345, 175);
+      g.stroke();
+
+      // Body
+      g.fillStyle = '#f29e56';
+      g.beginPath();
+      g.ellipse(240, 240, 68, 72, 0, 0, Math.PI * 2);
+      g.fill();
+
+      // Belly patch
+      g.fillStyle = '#fce3c5';
+      g.beginPath();
+      g.ellipse(240, 248, 36, 46, 0, 0, Math.PI * 2);
+      g.fill();
+
+      // Ears
+      g.fillStyle = '#f29e56';
+      g.beginPath();
+      g.moveTo(182, 130); g.lineTo(174, 72); g.lineTo(222, 108); g.closePath(); g.fill();
+      g.beginPath();
+      g.moveTo(298, 130); g.lineTo(306, 72); g.lineTo(258, 108); g.closePath(); g.fill();
+
+      // Inner ears
+      g.fillStyle = '#f4a7b9';
+      g.beginPath();
+      g.moveTo(188, 122); g.lineTo(182, 86); g.lineTo(212, 108); g.closePath(); g.fill();
+      g.beginPath();
+      g.moveTo(292, 122); g.lineTo(298, 86); g.lineTo(268, 108); g.closePath(); g.fill();
+
+      // Head
+      g.fillStyle = '#f29e56';
+      g.beginPath();
+      g.ellipse(240, 145, 64, 54, 0, 0, Math.PI * 2);
+      g.fill();
+
+      // Forehead stripes
+      g.fillStyle = '#c56e2d';
+      g.fillRect(236, 94, 8, 22);
+      g.fillRect(220, 98, 7, 16);
+      g.fillRect(253, 98, 7, 16);
+
+      // Eyes
+      g.fillStyle = '#222831';
+      g.beginPath(); g.arc(216, 142, 10, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(264, 142, 10, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(213, 139, 3.5, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(261, 139, 3.5, 0, Math.PI * 2); g.fill();
+
+      // Nose & mouth
+      g.fillStyle = '#e56b8c';
+      g.beginPath();
+      g.moveTo(234, 158); g.lineTo(246, 158); g.lineTo(240, 165); g.closePath(); g.fill();
+
+      g.strokeStyle = '#4a2b18';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(233, 168, 7, 0, Math.PI);
+      g.stroke();
+      g.beginPath();
+      g.arc(247, 168, 7, 0, Math.PI);
+      g.stroke();
+
+      // Whiskers
+      g.strokeStyle = '#fff5eb';
+      g.lineWidth = 2;
+      [154, 162, 170].forEach((y, i) => {
+        g.beginPath(); g.moveTo(205, y); g.lineTo(155, y + (i - 1) * 8); g.stroke();
+        g.beginPath(); g.moveTo(275, y); g.lineTo(325, y + (i - 1) * 8); g.stroke();
+      });
+
+      loadImageBase64(c.toDataURL('image/png'));
+    }
+
+    function renderPixelOutput() {
+      if (!lastResult) return;
+      pixelEmptyHint.hidden = true;
+      pixelCanvas.hidden = false;
+      pixelCanvas.classList.toggle('white-bg', whiteBgPreviewEl.checked);
+
+      const grid = lastResult.output.grid;
+      const size = lastResult.output.gridSize;
+      const dpr = window.devicePixelRatio || 1;
+      const wrapWidth = pixelOutputWrap.clientWidth ? pixelOutputWrap.clientWidth - 20 : 300;
+      const targetCss = Math.max(128, Math.min(640, wrapWidth));
+      const physCell = Math.max(1, Math.floor((targetCss * dpr) / size));
+      const totalPhys = physCell * size;
+
+      pixelCanvas.width = totalPhys;
+      pixelCanvas.height = totalPhys;
+      pixelCanvas.style.width = `${totalPhys / dpr}px`;
+      pixelCanvas.style.height = `${totalPhys / dpr}px`;
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, totalPhys, totalPhys);
+
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const color = grid[y][x];
+          if (color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x * physCell, y * physCell, physCell, physCell);
+          }
+        }
+      }
+
+      if (showGridLinesEl.checked && physCell >= 4) {
+        ctx.fillStyle = whiteBgPreviewEl.checked
+          ? 'rgba(40, 55, 80, 0.22)'
+          : 'rgba(135, 155, 190, 0.28)';
+        for (let i = 1; i < size; i++) {
+          const pos = i * physCell;
+          ctx.fillRect(pos, 0, 1, totalPhys);
+          ctx.fillRect(0, pos, totalPhys, 1);
+        }
+      }
+
+      outMeta.textContent = `${size} × ${size} (${lastResult.output.kernel}) • ${physCell}px/cell (${Math.round(totalPhys / dpr)}px display)`;
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => renderPixelOutput()).observe(pixelOutputWrap);
+      new ResizeObserver(() => syncCropOverlayLayout()).observe(cropPreviewWrap);
+    }
+
+    function syncCropOverlayLayout() {
+      const hasCrop = Boolean(cropPreview.getAttribute('src'));
+      if (!hasCrop) {
+        cropStageInner.style.width = '';
+        cropStageInner.style.height = '';
+        cropRegionOverlay.hidden = true;
+        return;
+      }
+
+      const w = Math.max(40, (cropPreviewWrap.clientWidth || 200) - 20);
+      const h = Math.max(40, (cropPreviewWrap.clientHeight || 200) - 20);
+      const side = Math.min(w, h);
+      cropStageInner.style.width = `${side}px`;
+      cropStageInner.style.height = `${side}px`;
+
+      const showSelector = highlightEnabledEl.checked && highlightAreaOnlyEl.checked;
+      cropRegionOverlay.hidden = !showSelector;
+      cropRegionToolbar.hidden = !showSelector;
+
+      if (showSelector) {
+        const dpr = window.devicePixelRatio || 1;
+        cropRegionOverlay.width = Math.round(side * dpr);
+        cropRegionOverlay.height = Math.round(side * dpr);
+        renderCropOverlay();
+      }
+    }
+
+    function renderCropOverlay() {
+      if (cropRegionOverlay.hidden) return;
+      const w = cropRegionOverlay.width;
+      const h = cropRegionOverlay.height;
+      cropCtx.clearRect(0, 0, w, h);
+
+      const drawBox = (box, isDraft) => {
+        const bx = box.x * w;
+        const by = box.y * h;
+        const bw = box.w * w;
+        const bh = box.h * h;
+        cropCtx.fillStyle = isDraft ? 'rgba(108, 140, 255, 0.25)' : 'rgba(61, 214, 140, 0.22)';
+        cropCtx.fillRect(bx, by, bw, bh);
+        cropCtx.strokeStyle = isDraft ? '#8aa3ff' : '#3dd68c';
+        cropCtx.lineWidth = Math.max(2, Math.round(w / 110));
+        if (isDraft) {
+          cropCtx.setLineDash([6, 4]);
+        } else {
+          cropCtx.setLineDash([]);
+        }
+        cropCtx.strokeRect(bx, by, bw, bh);
+      };
+
+      highlightRegions.forEach((box) => drawBox(box, false));
+      if (dragRegion) {
+        drawBox(dragRegion, true);
+      }
+      cropCtx.setLineDash([]);
+    }
+
+    async function runPipeline() {
+      if (!currentImageBase64) return;
+      setStatus('Processing with sharp...');
+      processBtn.disabled = true;
+
+      try {
+        const t0 = performance.now();
+        const res = await fetch('/api/pixelate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: currentImageBase64,
+            ...collectPipelineOptions({ includeGrid: true }),
+          }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || 'Request failed');
+        }
+
+        const roundTripMs = (performance.now() - t0).toFixed(1);
+        lastResult = data;
+
+        origMeta.textContent = `${data.input.width} × ${data.input.height} (${data.input.format}, ${(data.input.bytes / 1024).toFixed(1)} KB)`;
+        cropPreview.src = data.crop.previewDataUrl;
+        cropMeta.textContent = `${data.crop.side} × ${data.crop.side} (${data.crop.mode})`;
+        syncCropOverlayLayout();
+        outMeta.textContent = `${data.output.gridSize} × ${data.output.gridSize} (${data.output.kernel})`;
+
+        document.getElementById('mTotal').textContent = `${data.timingMs.total} ms`;
+        document.getElementById('mCrop').textContent = `${data.timingMs.crop} ms`;
+        document.getElementById('mSmooth').textContent = `${data.timingMs.smooth} ms`;
+        document.getElementById('mResize').textContent = `${data.timingMs.resize} ms`;
+        const edgeOutlineMs = (data.timingMs.edges + data.timingMs.outline).toFixed(2);
+        document.getElementById('mEdges').textContent = `${edgeOutlineMs} ms`;
+        document.getElementById('mQuant').textContent = `${data.timingMs.quantize} ms`;
+        document.getElementById('mColors').textContent = `${data.output.uniqueColors}`;
+        document.getElementById('mBytes').textContent = `${data.output.bytes} B`;
+
+        paletteBox.innerHTML = '';
+        data.output.palette.slice(0, 64).forEach((hex) => {
+          const el = document.createElement('div');
+          el.className = 'swatch';
+          el.style.background = hex;
+          el.title = hex;
+          paletteBox.appendChild(el);
+        });
+
+        renderPixelOutput();
+        downloadPngBtn.disabled = false;
+        downloadJsonBtn.disabled = false;
+        setStatus(`Done (server ${data.timingMs.total} ms, round-trip ${roundTripMs} ms)`);
+      } catch (err) {
+        setStatus(err.message, true);
+      } finally {
+        processBtn.disabled = false;
+      }
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) readFile(file);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) readFile(fileInput.files[0]);
+    });
+
+    function readFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const isGif =
+          (file.type && file.type.toLowerCase() === 'image/gif') ||
+          /\.gif$/i.test(file.name || '') ||
+          (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/gif'));
+        if (isGif) {
+          loadGifBase64(dataUrl);
+        } else {
+          loadImageBase64(dataUrl);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function applyGifPipeline() {
+      if (!gifSourceBase64) return;
+      setStatus('Applying first-frame settings to all GIF frames...');
+      applyGifBtn.disabled = true;
+      processBtn.disabled = true;
+      try {
+        const t0 = performance.now();
+        const res = await fetch('/api/gif/spritesheet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64: gifSourceBase64,
+            ...collectPipelineOptions({
+              sheetColumns: sheetColumnsEl.value === '' ? null : Number(sheetColumnsEl.value),
+              includeFramePreviews: true,
+              includeFrameGrids: false,
+            }),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'GIF sprite sheet failed');
+
+        lastGifResult = data;
+        spriteSheetStage.hidden = false;
+        sheetPreview.src = data.spriteSheet.dataUrl;
+        sheetMeta.textContent =
+          `${data.frameCount} frames → ${data.spriteSheet.width}×${data.spriteSheet.height} ` +
+          `(${data.spriteSheet.columns}×${data.spriteSheet.rows} cells @ ${data.spriteSheet.cellSize}px)`;
+        downloadSheetBtn.disabled = false;
+        downloadStripBtn.disabled = false;
+
+        // Refresh strip with processed frames when available.
+        if (Array.isArray(data.frames) && data.frames[0]?.dataUrl) {
+          renderGifFrameStrip(data.frames);
+          await loadGifPlayerImages(data.frames, data.spriteSheet.cellSize);
+        }
+
+        const roundTripMs = (performance.now() - t0).toFixed(1);
+        setStatus(
+          `Sprite sheet ready (server ${data.timingMs.total} ms, round-trip ${roundTripMs} ms)`
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      } finally {
+        applyGifBtn.disabled = false;
+        processBtn.disabled = false;
+      }
+    }
+
+    function syncControlStates() {
+      smoothRadiusEl.disabled = smoothModeEl.value === 'none';
+      const detailOff = detailModeEl.value === 'off';
+      edgeThresholdEl.disabled = detailOff;
+      lineStrengthEl.disabled = detailOff;
+      thinLinesEl.disabled = detailOff;
+      outlineNeighborsEl.disabled = outlineModeEl.value === 'none';
+
+      const hlOn = highlightEnabledEl.checked;
+      highlightControlsEl.hidden = !hlOn;
+      const areaOn = hlOn && highlightAreaOnlyEl.checked;
+      highlightAreaBoxEl.hidden = !areaOn;
+
+      const count = highlightRegions.length;
+      const hasRegions = count > 0;
+      undoRegionBtn.disabled = !hasRegions;
+      clearRegionsBtn.disabled = !hasRegions;
+      stageUndoRegionBtn.disabled = !hasRegions;
+      stageClearRegionsBtn.disabled = !hasRegions;
+
+      highlightAreaStatusEl.textContent = hasRegions
+        ? `${count} area${count > 1 ? 's' : ''} selected. Drag on "2. Square Cropped" to add more.`
+        : 'Drag on "2. Square Cropped" to select eye/detail area(s). (0 selected — highlights paused)';
+      cropRegionHint.textContent = hasRegions
+        ? `${count} highlight area${count > 1 ? 's' : ''} active (drag to add)`
+        : 'Drag on image to select highlight area';
+
+      syncCropOverlayLayout();
+    }
+
+    function undoLastRegion() {
+      if (highlightRegions.length === 0) return;
+      highlightRegions.pop();
+      syncControlStates();
+      runPipeline();
+    }
+
+    function clearAllRegions() {
+      if (highlightRegions.length === 0) return;
+      highlightRegions = [];
+      syncControlStates();
+      runPipeline();
+    }
+
+    undoRegionBtn.addEventListener('click', undoLastRegion);
+    stageUndoRegionBtn.addEventListener('click', undoLastRegion);
+    clearRegionsBtn.addEventListener('click', clearAllRegions);
+    stageClearRegionsBtn.addEventListener('click', clearAllRegions);
+
+    let dragStartNorm = null;
+    function getNormalizedCropPoint(e) {
+      const rect = cropRegionOverlay.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      return { x, y };
+    }
+
+    cropRegionOverlay.addEventListener('pointerdown', (e) => {
+      if (cropRegionOverlay.hidden) return;
+      e.preventDefault();
+      cropRegionOverlay.setPointerCapture(e.pointerId);
+      dragStartNorm = getNormalizedCropPoint(e);
+      dragRegion = { x: dragStartNorm.x, y: dragStartNorm.y, w: 0, h: 0 };
+      renderCropOverlay();
+    });
+
+    cropRegionOverlay.addEventListener('pointermove', (e) => {
+      if (!dragStartNorm) return;
+      const cur = getNormalizedCropPoint(e);
+      dragRegion = {
+        x: Math.min(dragStartNorm.x, cur.x),
+        y: Math.min(dragStartNorm.y, cur.y),
+        w: Math.abs(cur.x - dragStartNorm.x),
+        h: Math.abs(cur.y - dragStartNorm.y),
+      };
+      renderCropOverlay();
+    });
+
+    function finishRegionDrag() {
+      if (!dragStartNorm) return;
+      const finished = dragRegion;
+      dragStartNorm = null;
+      dragRegion = null;
+      if (finished && finished.w >= 0.02 && finished.h >= 0.02) {
+        highlightRegions.push(finished);
+        syncControlStates();
+        runPipeline();
+      } else {
+        renderCropOverlay();
+      }
+    }
+
+    cropRegionOverlay.addEventListener('pointerup', finishRegionDrag);
+    cropRegionOverlay.addEventListener('pointercancel', finishRegionDrag);
+
+    sampleCatBtn.addEventListener('click', createSampleCat);
+    processBtn.addEventListener('click', runPipeline);
+    applyGifBtn.addEventListener('click', applyGifPipeline);
+    downloadSheetBtn.addEventListener('click', () => {
+      if (!lastGifResult) return;
+      const a = document.createElement('a');
+      a.href = lastGifResult.spriteSheet.dataUrl;
+      a.download = `pixone-sheet-${lastGifResult.spriteSheet.cellSize}px-${lastGifResult.frameCount}f.png`;
+      a.click();
+    });
+    downloadStripBtn.addEventListener('click', () => {
+      if (!lastGifResult) return;
+      const a = document.createElement('a');
+      a.href = lastGifResult.stripSheet.dataUrl;
+      a.download = `pixone-strip-${lastGifResult.stripSheet.cellSize}px-${lastGifResult.frameCount}f.png`;
+      a.click();
+    });
+
+    gifPlayToggleBtn.addEventListener('click', () => {
+      if (!gifPlayer.images.length) return;
+      if (gifPlayer.playing) {
+        stopGifPlayer();
+        drawGifPlayerFrame(gifPlayer.index);
+      } else {
+        startGifPlayer();
+      }
+    });
+    gifPlayResetBtn.addEventListener('click', () => {
+      if (!gifPlayer.images.length) return;
+      resetGifPlayer();
+    });
+    gifSpeedEl.addEventListener('input', () => {
+      gifSpeedLabel.textContent = `${Number(gifSpeedEl.value).toFixed(1)}×`;
+    });
+    [
+      gifSpeedEl,
+      gifFrameFromEl,
+      gifFrameToEl,
+      gifCropXEl,
+      gifCropYEl,
+      gifCropWEl,
+      gifCropHEl,
+    ].forEach((el) => {
+      el.addEventListener('change', () => {
+        if (!gifPlayer.images.length) return;
+        getGifPlayRange();
+        getGifCropRect();
+        if (gifPlayer.playing) {
+          startGifPlayer();
+        } else {
+          drawGifPlayerFrame(gifPlayer.index);
+        }
+      });
+    });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => {
+        if (gifPlayer.images.length) drawGifPlayerFrame(gifPlayer.index);
+      }).observe(gifPlayCanvas.parentElement);
+    }
+    [
+      gridSizeEl,
+      cropModeEl,
+      kernelEl,
+      maxColorsEl,
+      smoothModeEl,
+      smoothRadiusEl,
+      detailModeEl,
+      thinLinesEl,
+      highlightEnabledEl,
+      highlightAreaOnlyEl,
+      outlineModeEl,
+      outlineNeighborsEl,
+    ].forEach((el) =>
+      el.addEventListener('change', () => {
+        syncControlStates();
+        runPipeline();
+      })
+    );
+    ditherEl.addEventListener('input', () => {
+      ditherLabel.textContent = Number(ditherEl.value).toFixed(1);
+    });
+    ditherEl.addEventListener('change', runPipeline);
+    edgeThresholdEl.addEventListener('input', () => {
+      edgeThresholdLabel.textContent = edgeThresholdEl.value;
+    });
+    edgeThresholdEl.addEventListener('change', runPipeline);
+    lineStrengthEl.addEventListener('input', () => {
+      lineStrengthLabel.textContent = Number(lineStrengthEl.value).toFixed(2);
+    });
+    lineStrengthEl.addEventListener('change', runPipeline);
+    highlightPreserveEl.addEventListener('input', () => {
+      highlightPreserveLabel.textContent = Number(highlightPreserveEl.value).toFixed(2);
+    });
+    highlightPreserveEl.addEventListener('change', runPipeline);
+    showGridLinesEl.addEventListener('change', renderPixelOutput);
+    whiteBgPreviewEl.addEventListener('change', renderPixelOutput);
+    syncControlStates();
+
+    function inspectCellAt(clientX, clientY) {
+      if (!lastResult) return;
+      const rect = pixelCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const size = lastResult.output.gridSize;
+      const x = Math.min(size - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * size)));
+      const y = Math.min(size - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * size)));
+      const color = lastResult.output.grid[y][x];
+      hoverInfo.textContent = `Cell (${x}, ${y}): ${color || 'empty (transparent)'}`;
+    }
+
+    pixelCanvas.addEventListener('pointermove', (e) => inspectCellAt(e.clientX, e.clientY));
+    pixelCanvas.addEventListener('pointerdown', (e) => inspectCellAt(e.clientX, e.clientY));
+
+    downloadPngBtn.addEventListener('click', () => {
+      if (!lastResult) return;
+      const a = document.createElement('a');
+      a.href = lastResult.output.dataUrl;
+      a.download = `pixone-${lastResult.output.gridSize}x${lastResult.output.gridSize}.png`;
+      a.click();
+    });
+
+    downloadJsonBtn.addEventListener('click', () => {
+      if (!lastResult) return;
+      const blob = new Blob([JSON.stringify({
+        gridSize: lastResult.output.gridSize,
+        palette: lastResult.output.palette,
+        grid: lastResult.output.grid,
+      }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `pixone-${lastResult.output.gridSize}x${lastResult.output.gridSize}.json`;
+      a.click();
+    });
+  </script>
+</body>
+</html>
