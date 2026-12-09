@@ -305,6 +305,63 @@
     #pixelCanvas[hidden] {
       display: none;
     }
+    .float-preview {
+      position: fixed;
+      z-index: 1000;
+      width: min(220px, calc(100vw - 24px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(108, 140, 255, 0.25);
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+    .float-preview[hidden] {
+      display: none;
+    }
+    .float-preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      background: #12161f;
+      border-bottom: 1px solid var(--border);
+      cursor: grab;
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .float-preview.dragging .float-preview-header {
+      cursor: grabbing;
+    }
+    .float-preview-body {
+      padding: 8px;
+      background: #0b0d12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 120px;
+    }
+    #floatPreviewCanvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      background-image:
+        linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    }
+    #floatPreviewCanvas.white-bg {
+      background: #ffffff;
+    }
     .stage-meta {
       font-size: 0.78rem;
       color: var(--muted);
@@ -765,7 +822,7 @@
           </div>
         </div>
 
-        <div class="stage-box stage-output">
+        <div class="stage-box stage-output" id="pixelStageBox">
           <div class="stage-title">3. Pixel Grid Output <span id="frameEditLabel" style="font-weight:400;color:var(--muted)"></span></div>
           <div class="pixel-output-wrap" id="pixelOutputWrap">
             <span class="empty-hint" id="pixelEmptyHint">Upload an image or load the sample cat to preview the grid</span>
@@ -847,6 +904,16 @@
     </div>
   </div>
 
+  <div class="float-preview" id="floatPreview" hidden>
+    <div class="float-preview-header" id="floatPreviewHeader">
+      <span id="floatPreviewTitle">Pixel Preview</span>
+      <span style="font-size:0.68rem;opacity:0.75">drag</span>
+    </div>
+    <div class="float-preview-body">
+      <canvas id="floatPreviewCanvas" width="160" height="160"></canvas>
+    </div>
+  </div>
+
   <script>
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
@@ -919,10 +986,16 @@
     const cropRegionHint = document.getElementById('cropRegionHint');
     const stageUndoRegionBtn = document.getElementById('stageUndoRegionBtn');
     const stageClearRegionsBtn = document.getElementById('stageClearRegionsBtn');
+    const pixelStageBox = document.getElementById('pixelStageBox');
     const pixelOutputWrap = document.getElementById('pixelOutputWrap');
     const pixelEmptyHint = document.getElementById('pixelEmptyHint');
     const pixelCanvas = document.getElementById('pixelCanvas');
     const ctx = pixelCanvas.getContext('2d');
+    const floatPreview = document.getElementById('floatPreview');
+    const floatPreviewHeader = document.getElementById('floatPreviewHeader');
+    const floatPreviewTitle = document.getElementById('floatPreviewTitle');
+    const floatPreviewCanvas = document.getElementById('floatPreviewCanvas');
+    const floatCtx = floatPreviewCanvas.getContext('2d');
 
     const origMeta = document.getElementById('origMeta');
     const cropMeta = document.getElementById('cropMeta');
@@ -970,6 +1043,9 @@
       downloadSheetBtn.disabled = true;
       downloadStripBtn.disabled = true;
       gifPlayMeta.textContent = '—';
+      if (typeof updateFloatPreviewVisibility === 'function') {
+        updateFloatPreviewVisibility();
+      }
     }
 
     function renderGifFrameStrip(frames, activeIndex = 0) {
@@ -1071,6 +1147,9 @@
         `${speed.toFixed(1)}× (${Math.max(16, Math.round(delay / speed))} ms)`;
 
       highlightGifFrameStrip(frameIndex);
+      if (typeof syncFloatPreviewContent === 'function') {
+        syncFloatPreviewContent();
+      }
     }
 
     function scheduleNextGifFrame() {
@@ -1151,6 +1230,9 @@
         gifPlayer.index = 0;
         drawGifPlayerFrame(0);
         startGifPlayer();
+        if (typeof updateFloatPreviewVisibility === 'function') {
+          updateFloatPreviewVisibility();
+        }
       });
     }
 
@@ -1375,7 +1457,205 @@
       }
 
       outMeta.textContent = `${size} × ${size} (${lastResult.output.kernel}) • ${physCell}px/cell (${Math.round(totalPhys / dpr)}px display)`;
+      syncFloatPreviewContent();
     }
+
+    const FLOAT_POS_KEY = 'pixone-float-preview-pos';
+    let floatVisibleNeeded = false;
+    let floatSource = 'pixel'; // 'pixel' | 'gif'
+    let floatDrag = null;
+    let pixelStageOnScreen = true;
+    let gifStageOnScreen = true;
+
+    function loadFloatPreviewPos() {
+      try {
+        const raw = localStorage.getItem(FLOAT_POS_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.left === 'number' && typeof parsed?.top === 'number') return parsed;
+      } catch {
+        /* ignore */
+      }
+      return null;
+    }
+
+    function saveFloatPreviewPos() {
+      const left = parseFloat(floatPreview.style.left);
+      const top = parseFloat(floatPreview.style.top);
+      if (Number.isFinite(left) && Number.isFinite(top)) {
+        localStorage.setItem(FLOAT_POS_KEY, JSON.stringify({ left, top }));
+      }
+    }
+
+    function clampFloatPreviewPos(left, top) {
+      const margin = 8;
+      const w = floatPreview.offsetWidth || 220;
+      const h = floatPreview.offsetHeight || 180;
+      const maxLeft = Math.max(margin, window.innerWidth - w - margin);
+      const maxTop = Math.max(margin, window.innerHeight - h - margin);
+      return {
+        left: Math.min(maxLeft, Math.max(margin, left)),
+        top: Math.min(maxTop, Math.max(margin, top)),
+      };
+    }
+
+    function placeFloatPreviewDefault() {
+      const saved = loadFloatPreviewPos();
+      if (saved) {
+        const clamped = clampFloatPreviewPos(saved.left, saved.top);
+        floatPreview.style.left = `${clamped.left}px`;
+        floatPreview.style.top = `${clamped.top}px`;
+        return;
+      }
+      const w = floatPreview.offsetWidth || 220;
+      const placed = clampFloatPreviewPos(window.innerWidth - w - 16, 16);
+      floatPreview.style.left = `${placed.left}px`;
+      floatPreview.style.top = `${placed.top}px`;
+    }
+
+    function drawFloatPixelGrid() {
+      if (!lastResult?.output?.grid) return;
+      const grid = lastResult.output.grid;
+      const size = lastResult.output.gridSize;
+      const dpr = window.devicePixelRatio || 1;
+      const targetCss = 180;
+      const physCell = Math.max(1, Math.floor((targetCss * dpr) / size));
+      const totalPhys = physCell * size;
+
+      floatPreviewCanvas.width = totalPhys;
+      floatPreviewCanvas.height = totalPhys;
+      floatPreviewCanvas.style.width = `${totalPhys / dpr}px`;
+      floatPreviewCanvas.style.height = `${totalPhys / dpr}px`;
+      floatPreviewCanvas.classList.toggle('white-bg', whiteBgPreviewEl.checked);
+
+      floatCtx.imageSmoothingEnabled = false;
+      floatCtx.clearRect(0, 0, totalPhys, totalPhys);
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const color = grid[y][x];
+          if (color) {
+            floatCtx.fillStyle = color;
+            floatCtx.fillRect(x * physCell, y * physCell, physCell, physCell);
+          }
+        }
+      }
+      if (showGridLinesEl.checked && physCell >= 4) {
+        floatCtx.fillStyle = whiteBgPreviewEl.checked
+          ? 'rgba(40, 55, 80, 0.22)'
+          : 'rgba(135, 155, 190, 0.28)';
+        for (let i = 1; i < size; i++) {
+          const pos = i * physCell;
+          floatCtx.fillRect(pos, 0, 1, totalPhys);
+          floatCtx.fillRect(0, pos, totalPhys, 1);
+        }
+      }
+    }
+
+    function drawFloatFromGifCanvas() {
+      if (!gifPlayCanvas.width || !gifPlayCanvas.height) return;
+      const dpr = window.devicePixelRatio || 1;
+      const srcW = gifPlayCanvas.width;
+      const srcH = gifPlayCanvas.height;
+      const cssW = Math.min(180, parseFloat(gifPlayCanvas.style.width) || srcW / dpr);
+      const cssH = (srcH / srcW) * cssW;
+
+      floatPreviewCanvas.width = Math.round(cssW * dpr);
+      floatPreviewCanvas.height = Math.round(cssH * dpr);
+      floatPreviewCanvas.style.width = `${cssW}px`;
+      floatPreviewCanvas.style.height = `${cssH}px`;
+      floatPreviewCanvas.classList.remove('white-bg');
+
+      floatCtx.setTransform(1, 0, 0, 1, 0, 0);
+      floatCtx.imageSmoothingEnabled = false;
+      floatCtx.clearRect(0, 0, floatPreviewCanvas.width, floatPreviewCanvas.height);
+      floatCtx.drawImage(gifPlayCanvas, 0, 0, floatPreviewCanvas.width, floatPreviewCanvas.height);
+    }
+
+    function syncFloatPreviewContent() {
+      if (floatPreview.hidden) return;
+      if (floatSource === 'gif' && !gifPlayStage.hidden) {
+        floatPreviewTitle.textContent = 'Pixel GIF';
+        drawFloatFromGifCanvas();
+      } else if (lastResult) {
+        floatPreviewTitle.textContent = 'Pixel Preview';
+        drawFloatPixelGrid();
+      }
+    }
+
+    function updateFloatPreviewVisibility() {
+      const gifActive = !gifPlayStage.hidden && gifPlayer.images.length > 0;
+      const needGifFloat = gifActive && !gifStageOnScreen;
+      const needPixelFloat = Boolean(lastResult) && !pixelStageOnScreen && !needGifFloat;
+
+      floatVisibleNeeded = needGifFloat || needPixelFloat;
+      floatSource = needGifFloat ? 'gif' : 'pixel';
+
+      if (!floatVisibleNeeded) {
+        floatPreview.hidden = true;
+        return;
+      }
+
+      const wasHidden = floatPreview.hidden;
+      floatPreview.hidden = false;
+      if (wasHidden) placeFloatPreviewDefault();
+      syncFloatPreviewContent();
+    }
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.target === pixelStageBox) {
+              pixelStageOnScreen = entry.isIntersecting;
+            } else if (entry.target === gifPlayStage) {
+              gifStageOnScreen = entry.isIntersecting;
+            }
+          });
+          updateFloatPreviewVisibility();
+        },
+        { root: null, threshold: 0.12 }
+      );
+      io.observe(pixelStageBox);
+      io.observe(gifPlayStage);
+    }
+
+    floatPreviewHeader.addEventListener('pointerdown', (e) => {
+      if (floatPreview.hidden) return;
+      e.preventDefault();
+      floatPreviewHeader.setPointerCapture(e.pointerId);
+      const rect = floatPreview.getBoundingClientRect();
+      floatDrag = {
+        pointerId: e.pointerId,
+        offsetX: e.clientX - rect.left,
+        offsetY: e.clientY - rect.top,
+      };
+      floatPreview.classList.add('dragging');
+    });
+
+    floatPreviewHeader.addEventListener('pointermove', (e) => {
+      if (!floatDrag || floatDrag.pointerId !== e.pointerId) return;
+      const next = clampFloatPreviewPos(e.clientX - floatDrag.offsetX, e.clientY - floatDrag.offsetY);
+      floatPreview.style.left = `${next.left}px`;
+      floatPreview.style.top = `${next.top}px`;
+    });
+
+    function endFloatDrag(e) {
+      if (!floatDrag || floatDrag.pointerId !== e.pointerId) return;
+      floatDrag = null;
+      floatPreview.classList.remove('dragging');
+      saveFloatPreviewPos();
+    }
+    floatPreviewHeader.addEventListener('pointerup', endFloatDrag);
+    floatPreviewHeader.addEventListener('pointercancel', endFloatDrag);
+
+    window.addEventListener('resize', () => {
+      if (floatPreview.hidden) return;
+      const left = parseFloat(floatPreview.style.left) || 0;
+      const top = parseFloat(floatPreview.style.top) || 0;
+      const next = clampFloatPreviewPos(left, top);
+      floatPreview.style.left = `${next.left}px`;
+      floatPreview.style.top = `${next.top}px`;
+    });
 
     if (typeof ResizeObserver !== 'undefined') {
       new ResizeObserver(() => renderPixelOutput()).observe(pixelOutputWrap);
