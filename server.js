@@ -10,6 +10,17 @@ const __dirname = path.dirname(__filename);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAX_BODY_BYTES = 25 * 1024 * 1024; // 25 MB
 
+const packageJson = JSON.parse(
+  await fs.readFile(path.join(__dirname, 'package.json'), 'utf8')
+);
+export const PIXONE_VERSION = packageJson.version || '0.0.0';
+
+function injectVersion(html) {
+  return html
+    .replaceAll('__PIXONE_VERSION__', PIXONE_VERSION)
+    .replaceAll('{{PIXONE_VERSION}}', PIXONE_VERSION);
+}
+
 function sendJson(res, statusCode, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(statusCode, {
@@ -60,7 +71,7 @@ export function createPixoneServer() {
 
     if (req.method === 'GET' && (reqUrl.pathname === '/' || reqUrl.pathname === '/index.html')) {
       try {
-        const html = await fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+        const html = injectVersion(await fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8'));
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(html);
       } catch (err) {
@@ -70,7 +81,7 @@ export function createPixoneServer() {
     }
 
     if (req.method === 'GET' && reqUrl.pathname === '/api/health') {
-      sendJson(res, 200, { ok: true, service: 'pixone' });
+      sendJson(res, 200, { ok: true, service: 'pixone', version: PIXONE_VERSION });
       return;
     }
 

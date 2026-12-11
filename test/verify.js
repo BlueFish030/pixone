@@ -322,7 +322,10 @@ async function runTests() {
 
   const healthRes = await dispatchMockRequest(server, 'GET', '/api/health');
   assert.equal(healthRes.status, 200);
-  assert.equal(JSON.parse(healthRes.body).ok, true);
+  const healthJson = JSON.parse(healthRes.body);
+  assert.equal(healthJson.ok, true);
+  assert.ok(typeof healthJson.version === 'string' && healthJson.version.length > 0);
+  assert.ok(htmlRes.body.includes(`v${healthJson.version}`));
 
   const apiRes = await dispatchMockRequest(
     server,

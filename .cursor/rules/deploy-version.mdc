@@ -1,0 +1,13 @@
+---
+description: Bump and show version on every Pixone deploy
+alwaysApply: true
+---
+
+# Deploy versioning
+
+Every time you deploy Pixone (Render or otherwise):
+
+1. Bump `version` in `package.json` (semver: patch for fixes, minor for features).
+2. That version is injected into the bottom-right UI badge (`v__PIXONE_VERSION__`) and `/api/health`.
+3. Commit the version bump with the deploy changes, push, and redeploy.
+4. Confirm the live site corner shows the new version after deploy.

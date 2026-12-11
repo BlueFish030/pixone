@@ -558,6 +558,22 @@
       margin-bottom: 10px;
       word-break: break-word;
     }
+    .app-version {
+      position: fixed;
+      right: 10px;
+      bottom: 10px;
+      z-index: 1100;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      letter-spacing: 0.02em;
+      color: var(--muted);
+      background: rgba(15, 17, 23, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      pointer-events: none;
+      user-select: none;
+    }
 
     @media (min-width: 640px) {
       .stages-top {
@@ -906,6 +922,8 @@
       </main>
     </div>
   </div>
+
+  <div class="app-version" id="appVersion" title="Pixone build version">v__PIXONE_VERSION__</div>
 
   <div class="float-preview" id="floatPreview" hidden>
     <div class="float-preview-header" id="floatPreviewHeader">
