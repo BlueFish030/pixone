@@ -324,24 +324,12 @@ async function runTests() {
   assert.equal(healthRes.status, 200);
   assert.equal(JSON.parse(healthRes.body).ok, true);
 
-  const sessionRes = await dispatchMockRequest(
-    server,
-    'POST',
-    '/api/session',
-    JSON.stringify({
-      imageBase64: `data:image/png;base64,${transparentSpriteBuffer.toString('base64')}`,
-    })
-  );
-  assert.equal(sessionRes.status, 200);
-  const sessionJson = JSON.parse(sessionRes.body);
-  assert.ok(sessionJson.sessionId);
-
   const apiRes = await dispatchMockRequest(
     server,
     'POST',
     '/api/pixelate',
     JSON.stringify({
-      sessionId: sessionJson.sessionId,
+      imageBase64: `data:image/png;base64,${transparentSpriteBuffer.toString('base64')}`,
       gridSize: 64,
       cropMode: 'centre',
       kernel: 'lanczos3',
@@ -355,7 +343,6 @@ async function runTests() {
       outlineMode: 'selout',
       outlineNeighbors: 4,
       includeGrid: true,
-      fastPreview: true,
     })
   );
   assert.equal(apiRes.status, 200);
@@ -364,25 +351,6 @@ async function runTests() {
   assert.equal(apiJson.output.smoothMode, 'kuwahara');
   assert.equal(apiJson.output.detailMode, 'darken');
   assert.equal(apiJson.output.outlineMode, 'selout');
-
-  const slimRes = await dispatchMockRequest(
-    server,
-    'POST',
-    '/api/pixelate',
-    JSON.stringify({
-      sessionId: sessionJson.sessionId,
-      gridSize: 32,
-      includeGrid: false,
-      fastPreview: true,
-      smoothMode: 'none',
-      detailMode: 'off',
-      outlineMode: 'none',
-    })
-  );
-  assert.equal(slimRes.status, 200);
-  const slimJson = JSON.parse(slimRes.body);
-  assert.equal(slimJson.output.grid, null);
-  assert.ok(slimJson.output.dataUrl.startsWith('data:image/png;base64,'));
 
   const gifFramesRes = await dispatchMockRequest(
     server,

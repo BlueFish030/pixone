@@ -103,11 +103,7 @@ export async function processImageToPixelGrid(inputBuffer, options = {}) {
     highlightPreserve > 0 && (highlightRegions === null || highlightRegions.length > 0);
 
   if (smoothMode !== 'none' || detailMode !== 'off' || hasActiveHighlights) {
-    // Interactive preview uses a smaller working buffer so filters stay responsive
-    // on small hosts (e.g. Render free). Final/export quality can disable fastPreview.
-    const fastPreview = Boolean(options.fastPreview);
-    const minWork = fastPreview ? Math.max(96, gridSize * 2) : Math.max(256, gridSize * 4);
-    workSide = Math.min(squareSide, minWork);
+    workSide = Math.min(squareSide, Math.max(256, gridSize * 4));
     const workSharp =
       workSide === squareSide
         ? sharp(croppedSquareBuffer)

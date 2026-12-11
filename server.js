@@ -4,20 +4,6 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { processImageToPixelGrid } from './src/pixelate.js';
 import { extractGifFrames, processGifToSpriteSheet } from './src/gifSprites.js';
-import { createImageSession, getImageSession } from './src/sessionStore.js';
-
-function resolveImageBuffer(parsed) {
-  if (parsed.sessionId) {
-    const cached = getImageSession(parsed.sessionId);
-    if (!cached) {
-      const err = new Error('Session expired or missing — re-upload the image');
-      err.statusCode = 404;
-      throw err;
-    }
-    return cached;
-  }
-  return decodeImageBase64(parsed.imageBase64);
-}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -88,30 +74,6 @@ export function createPixoneServer() {
       return;
     }
 
-    // Upload once; later /api/pixelate calls reuse sessionId (avoids re-sending image).
-    if (req.method === 'POST' && reqUrl.pathname === '/api/session') {
-      try {
-        const rawBody = await readRequestBody(req);
-        let parsed;
-        try {
-          parsed = JSON.parse(rawBody);
-        } catch {
-          sendJson(res, 400, { error: 'Invalid JSON request body' });
-          return;
-        }
-        const imageBuffer = decodeImageBase64(parsed.imageBase64);
-        const sessionId = createImageSession(imageBuffer);
-        sendJson(res, 200, {
-          sessionId,
-          bytes: imageBuffer.length,
-        });
-      } catch (err) {
-        const status = err.statusCode || 400;
-        sendJson(res, status, { error: err.message || 'Failed to create image session' });
-      }
-      return;
-    }
-
     if (req.method === 'POST' && reqUrl.pathname === '/api/pixelate') {
       try {
         const rawBody = await readRequestBody(req);
@@ -123,7 +85,7 @@ export function createPixoneServer() {
           return;
         }
 
-        const imageBuffer = resolveImageBuffer(parsed);
+        const imageBuffer = decodeImageBase64(parsed.imageBase64);
         const result = await processImageToPixelGrid(imageBuffer, {
           gridSize: parsed.gridSize,
           cropMode: parsed.cropMode,
@@ -141,16 +103,7 @@ export function createPixoneServer() {
           outlineNeighbors: parsed.outlineNeighbors,
           highlightPreserve: parsed.highlightPreserve,
           highlightRegions: parsed.highlightRegions,
-          fastPreview: parsed.fastPreview,
         });
-
-        // Slim response for interactive preview (drop huge grid unless requested).
-        if (!parsed.includeGrid && result.output) {
-          result.output.grid = null;
-          if (Array.isArray(result.output.palette) && result.output.palette.length > 64) {
-            result.output.palette = result.output.palette.slice(0, 64);
-          }
-        }
 
         sendJson(res, 200, result);
       } catch (err) {
