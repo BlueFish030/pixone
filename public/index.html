@@ -1019,7 +1019,10 @@
     const paletteBox = document.getElementById('paletteBox');
 
     let currentImageBase64 = null;
+    let currentSessionId = null;
+    let sessionUploadPromise = null;
     let lastResult = null;
+    let previewImage = null;
     let highlightRegions = [];
     let dragRegion = null;
     let gifSourceBase64 = null;
@@ -1280,15 +1283,44 @@
       statusText.className = isError ? 'status error' : 'status';
     }
 
+    async function ensureImageSession(force = false) {
+      if (!currentImageBase64) throw new Error('No image loaded');
+      if (!force && currentSessionId) return currentSessionId;
+      if (!force && sessionUploadPromise) return sessionUploadPromise;
+
+      sessionUploadPromise = (async () => {
+        setStatus('Uploading image once (cached on server)...');
+        const res = await fetch('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: currentImageBase64 }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to create image session');
+        currentSessionId = data.sessionId;
+        return currentSessionId;
+      })();
+
+      try {
+        return await sessionUploadPromise;
+      } finally {
+        sessionUploadPromise = null;
+      }
+    }
+
     function loadImageBase64(dataUrl, { keepGif = false } = {}) {
       currentImageBase64 = dataUrl;
+      currentSessionId = null;
+      previewImage = null;
       origPreview.src = dataUrl;
       highlightRegions = [];
       dragRegion = null;
       if (!keepGif) clearGifMode();
       processBtn.disabled = false;
       syncControlStates();
-      runPipeline();
+      ensureImageSession(true)
+        .then(() => runPipeline())
+        .catch((err) => setStatus(err.message, true));
     }
 
     async function loadGifBase64(dataUrl) {
@@ -1428,51 +1460,66 @@
       loadImageBase64(c.toDataURL('image/png'));
     }
 
-    function renderPixelOutput() {
-      if (!lastResult) return;
-      pixelEmptyHint.hidden = true;
-      pixelCanvas.hidden = false;
-      pixelCanvas.classList.toggle('white-bg', whiteBgPreviewEl.checked);
-
-      const grid = lastResult.output.grid;
-      const size = lastResult.output.gridSize;
+    function drawPixelatedPreview(targetCanvas, targetCtx, img, size, cssTarget) {
       const dpr = window.devicePixelRatio || 1;
-      const wrapWidth = pixelOutputWrap.clientWidth ? pixelOutputWrap.clientWidth - 20 : 300;
-      const targetCss = Math.max(128, Math.min(640, wrapWidth));
-      const physCell = Math.max(1, Math.floor((targetCss * dpr) / size));
+      const physCell = Math.max(1, Math.floor((cssTarget * dpr) / size));
       const totalPhys = physCell * size;
 
-      pixelCanvas.width = totalPhys;
-      pixelCanvas.height = totalPhys;
-      pixelCanvas.style.width = `${totalPhys / dpr}px`;
-      pixelCanvas.style.height = `${totalPhys / dpr}px`;
+      targetCanvas.width = totalPhys;
+      targetCanvas.height = totalPhys;
+      targetCanvas.style.width = `${totalPhys / dpr}px`;
+      targetCanvas.style.height = `${totalPhys / dpr}px`;
 
-      ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, totalPhys, totalPhys);
-
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const color = grid[y][x];
-          if (color) {
-            ctx.fillStyle = color;
-            ctx.fillRect(x * physCell, y * physCell, physCell, physCell);
-          }
-        }
-      }
+      targetCtx.imageSmoothingEnabled = false;
+      targetCtx.clearRect(0, 0, totalPhys, totalPhys);
+      targetCtx.drawImage(img, 0, 0, size, size, 0, 0, totalPhys, totalPhys);
 
       if (showGridLinesEl.checked && physCell >= 4) {
-        ctx.fillStyle = whiteBgPreviewEl.checked
+        targetCtx.fillStyle = whiteBgPreviewEl.checked
           ? 'rgba(40, 55, 80, 0.22)'
           : 'rgba(135, 155, 190, 0.28)';
         for (let i = 1; i < size; i++) {
           const pos = i * physCell;
-          ctx.fillRect(pos, 0, 1, totalPhys);
-          ctx.fillRect(0, pos, totalPhys, 1);
+          targetCtx.fillRect(pos, 0, 1, totalPhys);
+          targetCtx.fillRect(0, pos, totalPhys, 1);
         }
       }
+      return { physCell, totalPhys, dpr };
+    }
 
-      outMeta.textContent = `${size} × ${size} (${lastResult.output.kernel}) • ${physCell}px/cell (${Math.round(totalPhys / dpr)}px display)`;
-      syncFloatPreviewContent();
+    function renderPixelOutput() {
+      if (!lastResult?.output?.dataUrl) return;
+      pixelEmptyHint.hidden = true;
+      pixelCanvas.hidden = false;
+      pixelCanvas.classList.toggle('white-bg', whiteBgPreviewEl.checked);
+
+      const size = lastResult.output.gridSize;
+      const wrapWidth = pixelOutputWrap.clientWidth ? pixelOutputWrap.clientWidth - 20 : 300;
+      const targetCss = Math.max(128, Math.min(640, wrapWidth));
+
+      const paint = (img) => {
+        previewImage = img;
+        const { physCell, totalPhys, dpr } = drawPixelatedPreview(
+          pixelCanvas,
+          ctx,
+          img,
+          size,
+          targetCss
+        );
+        outMeta.textContent =
+          `${size} × ${size} (${lastResult.output.kernel}) • ${physCell}px/cell ` +
+          `(${Math.round(totalPhys / dpr)}px display)`;
+        syncFloatPreviewContent();
+      };
+
+      if (previewImage && previewImage.src === lastResult.output.dataUrl) {
+        paint(previewImage);
+        return;
+      }
+
+      const img = new Image();
+      img.onload = () => paint(img);
+      img.src = lastResult.output.dataUrl;
     }
 
     const FLOAT_POS_KEY = 'pixone-float-preview-pos';
@@ -1539,41 +1586,22 @@
     }
 
     function drawFloatPixelGrid() {
-      if (!lastResult?.output?.grid) return;
-      const grid = lastResult.output.grid;
+      if (!lastResult?.output?.dataUrl) return;
       const size = lastResult.output.gridSize;
-      const dpr = window.devicePixelRatio || 1;
-      const targetCss = 180;
-      const physCell = Math.max(1, Math.floor((targetCss * dpr) / size));
-      const totalPhys = physCell * size;
-
-      floatPreviewCanvas.width = totalPhys;
-      floatPreviewCanvas.height = totalPhys;
-      floatPreviewCanvas.style.width = `${totalPhys / dpr}px`;
-      floatPreviewCanvas.style.height = `${totalPhys / dpr}px`;
       floatPreviewCanvas.classList.toggle('white-bg', whiteBgPreviewEl.checked);
 
-      floatCtx.imageSmoothingEnabled = false;
-      floatCtx.clearRect(0, 0, totalPhys, totalPhys);
-      for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-          const color = grid[y][x];
-          if (color) {
-            floatCtx.fillStyle = color;
-            floatCtx.fillRect(x * physCell, y * physCell, physCell, physCell);
-          }
-        }
+      const paint = (img) => {
+        drawPixelatedPreview(floatPreviewCanvas, floatCtx, img, size, 180);
+      };
+
+      if (previewImage && previewImage.src === lastResult.output.dataUrl) {
+        paint(previewImage);
+        return;
       }
-      if (showGridLinesEl.checked && physCell >= 4) {
-        floatCtx.fillStyle = whiteBgPreviewEl.checked
-          ? 'rgba(40, 55, 80, 0.22)'
-          : 'rgba(135, 155, 190, 0.28)';
-        for (let i = 1; i < size; i++) {
-          const pos = i * physCell;
-          floatCtx.fillRect(pos, 0, 1, totalPhys);
-          floatCtx.fillRect(0, pos, totalPhys, 1);
-        }
-      }
+
+      const img = new Image();
+      img.onload = () => paint(img);
+      img.src = lastResult.output.dataUrl;
     }
 
     function drawFloatFromGifCanvas() {
@@ -1764,7 +1792,7 @@
       pixelOutputWrap.classList.toggle('updating', isUpdating);
     }
 
-    function schedulePipeline(delayMs = 140) {
+    function schedulePipeline(delayMs = 40) {
       if (!currentImageBase64) return;
       if (pipelineTimer) clearTimeout(pipelineTimer);
       setPreviewUpdating(true);
@@ -1788,29 +1816,60 @@
       const mySeq = ++pipelineSeq;
 
       setPreviewUpdating(true);
-      setStatus('Processing with sharp...');
+      setStatus('Processing...');
       processBtn.disabled = true;
 
       try {
+        let sessionId;
+        try {
+          sessionId = await ensureImageSession();
+        } catch (uploadErr) {
+          throw uploadErr;
+        }
+
         const t0 = performance.now();
         const res = await fetch('/api/pixelate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: pipelineAbort.signal,
           body: JSON.stringify({
-            imageBase64: currentImageBase64,
-            ...collectPipelineOptions({ includeGrid: true }),
+            sessionId,
+            ...collectPipelineOptions({
+              includeGrid: false,
+              fastPreview: true,
+            }),
           }),
         });
 
-        const data = await res.json();
+        let data = await res.json();
         if (mySeq !== pipelineSeq) return;
-        if (!res.ok) {
+
+        // Session lost on free-tier restart — re-upload once and retry.
+        if (res.status === 404 && /session/i.test(data.error || '')) {
+          currentSessionId = null;
+          sessionId = await ensureImageSession(true);
+          const retry = await fetch('/api/pixelate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: pipelineAbort.signal,
+            body: JSON.stringify({
+              sessionId,
+              ...collectPipelineOptions({
+                includeGrid: false,
+                fastPreview: true,
+              }),
+            }),
+          });
+          data = await retry.json();
+          if (mySeq !== pipelineSeq) return;
+          if (!retry.ok) throw new Error(data.error || 'Request failed');
+        } else if (!res.ok) {
           throw new Error(data.error || 'Request failed');
         }
 
         const roundTripMs = (performance.now() - t0).toFixed(1);
         lastResult = data;
+        previewImage = null;
 
         origMeta.textContent = `${data.input.width} × ${data.input.height} (${data.input.format}, ${(data.input.bytes / 1024).toFixed(1)} KB)`;
         cropPreview.src = data.crop.previewDataUrl;
@@ -1829,7 +1888,7 @@
         document.getElementById('mBytes').textContent = `${data.output.bytes} B`;
 
         paletteBox.innerHTML = '';
-        data.output.palette.slice(0, 64).forEach((hex) => {
+        (data.output.palette || []).slice(0, 64).forEach((hex) => {
           const el = document.createElement('div');
           el.className = 'swatch';
           el.style.background = hex;
@@ -2106,24 +2165,24 @@
     ].forEach((el) =>
       el.addEventListener('change', () => {
         syncControlStates();
-        schedulePipeline(80);
+        schedulePipeline(30);
       })
     );
     ditherEl.addEventListener('input', () => {
       ditherLabel.textContent = Number(ditherEl.value).toFixed(1);
-      schedulePipeline(160);
+      schedulePipeline(50);
     });
     edgeThresholdEl.addEventListener('input', () => {
       edgeThresholdLabel.textContent = edgeThresholdEl.value;
-      schedulePipeline(160);
+      schedulePipeline(50);
     });
     lineStrengthEl.addEventListener('input', () => {
       lineStrengthLabel.textContent = Number(lineStrengthEl.value).toFixed(2);
-      schedulePipeline(160);
+      schedulePipeline(50);
     });
     highlightPreserveEl.addEventListener('input', () => {
       highlightPreserveLabel.textContent = Number(highlightPreserveEl.value).toFixed(2);
-      schedulePipeline(160);
+      schedulePipeline(50);
     });
     showGridLinesEl.addEventListener('change', renderPixelOutput);
     whiteBgPreviewEl.addEventListener('change', renderPixelOutput);
@@ -2136,8 +2195,23 @@
       const size = lastResult.output.gridSize;
       const x = Math.min(size - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * size)));
       const y = Math.min(size - 1, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * size)));
-      const color = lastResult.output.grid[y][x];
-      hoverInfo.textContent = `Cell (${x}, ${y}): ${color || 'empty (transparent)'}`;
+
+      if (lastResult.output.grid?.[y]?.[x] !== undefined) {
+        const color = lastResult.output.grid[y][x];
+        hoverInfo.textContent = `Cell (${x}, ${y}): ${color || 'empty (transparent)'}`;
+        return;
+      }
+
+      // Sample from the displayed canvas when grid JSON was omitted for speed.
+      const px = Math.min(pixelCanvas.width - 1, Math.floor(((clientX - rect.left) / rect.width) * pixelCanvas.width));
+      const py = Math.min(pixelCanvas.height - 1, Math.floor(((clientY - rect.top) / rect.height) * pixelCanvas.height));
+      const [r, g, b, a] = ctx.getImageData(px, py, 1, 1).data;
+      if (a === 0) {
+        hoverInfo.textContent = `Cell (${x}, ${y}): empty (transparent)`;
+      } else {
+        const hex = `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+        hoverInfo.textContent = `Cell (${x}, ${y}): ${hex}`;
+      }
     }
 
     pixelCanvas.addEventListener('pointermove', (e) => inspectCellAt(e.clientX, e.clientY));
@@ -2151,17 +2225,36 @@
       a.click();
     });
 
-    downloadJsonBtn.addEventListener('click', () => {
-      if (!lastResult) return;
-      const blob = new Blob([JSON.stringify({
-        gridSize: lastResult.output.gridSize,
-        palette: lastResult.output.palette,
-        grid: lastResult.output.grid,
-      }, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `pixone-${lastResult.output.gridSize}x${lastResult.output.gridSize}.json`;
-      a.click();
+    downloadJsonBtn.addEventListener('click', async () => {
+      if (!lastResult || !currentSessionId) return;
+      setStatus('Building grid JSON...');
+      try {
+        const res = await fetch('/api/pixelate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: currentSessionId,
+            ...collectPipelineOptions({
+              includeGrid: true,
+              fastPreview: false,
+            }),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to build grid JSON');
+        const blob = new Blob([JSON.stringify({
+          gridSize: data.output.gridSize,
+          palette: data.output.palette,
+          grid: data.output.grid,
+        }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `pixone-${data.output.gridSize}x${data.output.gridSize}.json`;
+        a.click();
+        setStatus('Grid JSON downloaded');
+      } catch (err) {
+        setStatus(err.message, true);
+      }
     });
   </script>
 </body>
