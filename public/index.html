@@ -823,7 +823,10 @@
         </div>
 
         <div class="stage-box stage-output" id="pixelStageBox">
-          <div class="stage-title">3. Pixel Grid Output <span id="frameEditLabel" style="font-weight:400;color:var(--muted)"></span></div>
+          <div class="stage-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%">
+            <span>3. Pixel Grid Output <span id="frameEditLabel" style="font-weight:400;color:var(--muted)"></span></span>
+            <button class="secondary mini" id="pinFloatPreviewBtn" type="button" title="Keep a floating preview on screen">Pin float</button>
+          </div>
           <div class="pixel-output-wrap" id="pixelOutputWrap">
             <span class="empty-hint" id="pixelEmptyHint">Upload an image or load the sample cat to preview the grid</span>
             <canvas id="pixelCanvas" width="256" height="256" hidden></canvas>
@@ -1461,11 +1464,21 @@
     }
 
     const FLOAT_POS_KEY = 'pixone-float-preview-pos';
+    const FLOAT_PIN_KEY = 'pixone-float-preview-pinned';
+    const pinFloatPreviewBtn = document.getElementById('pinFloatPreviewBtn');
     let floatVisibleNeeded = false;
     let floatSource = 'pixel'; // 'pixel' | 'gif'
     let floatDrag = null;
     let pixelStageOnScreen = true;
     let gifStageOnScreen = true;
+    let floatPinned = localStorage.getItem(FLOAT_PIN_KEY) === '1';
+
+    function syncPinFloatButton() {
+      pinFloatPreviewBtn.textContent = floatPinned ? 'Unpin float' : 'Pin float';
+      pinFloatPreviewBtn.style.borderColor = floatPinned ? 'var(--accent)' : '';
+      pinFloatPreviewBtn.style.color = floatPinned ? 'var(--accent)' : '';
+    }
+    syncPinFloatButton();
 
     function loadFloatPreviewPos() {
       try {
@@ -1584,8 +1597,9 @@
 
     function updateFloatPreviewVisibility() {
       const gifActive = !gifPlayStage.hidden && gifPlayer.images.length > 0;
-      const needGifFloat = gifActive && !gifStageOnScreen;
-      const needPixelFloat = Boolean(lastResult) && !pixelStageOnScreen && !needGifFloat;
+      const needGifFloat = gifActive && (!gifStageOnScreen || floatPinned);
+      const needPixelFloat =
+        Boolean(lastResult) && ((!pixelStageOnScreen && !needGifFloat) || (floatPinned && !gifActive));
 
       floatVisibleNeeded = needGifFloat || needPixelFloat;
       floatSource = needGifFloat ? 'gif' : 'pixel';
@@ -1601,19 +1615,29 @@
       syncFloatPreviewContent();
     }
 
+    pinFloatPreviewBtn.addEventListener('click', () => {
+      floatPinned = !floatPinned;
+      localStorage.setItem(FLOAT_PIN_KEY, floatPinned ? '1' : '0');
+      syncPinFloatButton();
+      updateFloatPreviewVisibility();
+    });
+
     if (typeof IntersectionObserver !== 'undefined') {
+      // Show the float as soon as most of the preview leaves the viewport
+      // (not only when it is fully gone).
       const io = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
+            const mostlyVisible = entry.isIntersecting && entry.intersectionRatio >= 0.35;
             if (entry.target === pixelStageBox) {
-              pixelStageOnScreen = entry.isIntersecting;
+              pixelStageOnScreen = mostlyVisible;
             } else if (entry.target === gifPlayStage) {
-              gifStageOnScreen = entry.isIntersecting;
+              gifStageOnScreen = mostlyVisible;
             }
           });
           updateFloatPreviewVisibility();
         },
-        { root: null, threshold: 0.12 }
+        { root: null, threshold: [0, 0.15, 0.35, 0.5, 0.75, 1] }
       );
       io.observe(pixelStageBox);
       io.observe(gifPlayStage);
