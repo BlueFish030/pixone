@@ -123,6 +123,32 @@ async function runTests() {
   assert.ok(res64.output.uniqueColors <= 16, `Expected <= 16 colors, got ${res64.output.uniqueColors}`);
   assert.ok(res64.output.dataUrl.startsWith('data:image/png;base64,'));
 
+  // 1b. contain mode must keep the full image (pad to longer side, never cut)
+  const resContain = await processImageToPixelGrid(testBuffer, {
+    gridSize: 64,
+    cropMode: 'contain',
+    kernel: 'nearest',
+    maxColors: null,
+    includeGrid: true,
+  });
+  assert.equal(resContain.crop.side, 480);
+  assert.equal(resContain.crop.mode, 'contain');
+
+  // 1c. already-square images must pass through without cover-cropping
+  const squareBuf = await sharp({
+    create: { width: 128, height: 128, channels: 4, background: { r: 20, g: 40, b: 80, alpha: 255 } },
+  })
+    .png()
+    .toBuffer();
+  const resSquare = await processImageToPixelGrid(squareBuf, {
+    gridSize: 32,
+    cropMode: 'centre',
+    includeGrid: true,
+  });
+  assert.equal(resSquare.input.width, 128);
+  assert.equal(resSquare.input.height, 128);
+  assert.equal(resSquare.crop.side, 128);
+
   // 2. Test 16x16 attention crop + nearest kernel + unlimited colors
   const res16 = await processImageToPixelGrid(testBuffer, {
     gridSize: 16,

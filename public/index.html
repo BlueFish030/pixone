@@ -667,11 +667,12 @@
         </label>
 
         <label>
-          Square Crop Strategy
+          Square Fit Strategy
           <select id="cropMode">
-            <option value="centre" selected>Centre Crop</option>
-            <option value="attention">Attention (Smart Subject Crop)</option>
-            <option value="entropy">Entropy (High-Detail Crop)</option>
+            <option value="contain" selected>Fit entire image (pad, no cut)</option>
+            <option value="centre">Centre Crop (cuts edges)</option>
+            <option value="attention">Attention Crop (smart subject, cuts)</option>
+            <option value="entropy">Entropy Crop (high-detail, cuts)</option>
           </select>
         </label>
 

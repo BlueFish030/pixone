@@ -11,7 +11,8 @@ import {
 } from './filters.js';
 
 export const ALLOWED_KERNELS = new Set(['nearest', 'cubic', 'mitchell', 'lanczos2', 'lanczos3']);
-export const ALLOWED_CROP_MODES = new Set(['centre', 'attention', 'entropy']);
+export const ALLOWED_CROP_MODES = new Set(['contain', 'centre', 'attention', 'entropy']);
+export const COVER_CROP_MODES = new Set(['centre', 'attention', 'entropy']);
 export const ALLOWED_SMOOTH_MODES = new Set(['none', 'kuwahara', 'bilateral']);
 export const ALLOWED_DETAIL_MODES = new Set(['off', 'darken', 'ink', 'sketch']);
 export const ALLOWED_OUTLINE_MODES = new Set(['none', 'black', 'selout']);
@@ -38,7 +39,7 @@ export async function processImageToPixelGrid(inputBuffer, options = {}) {
   const totalStart = performance.now();
 
   const gridSize = Math.max(4, Math.min(256, Math.round(Number(options.gridSize) || 64)));
-  const cropMode = ALLOWED_CROP_MODES.has(options.cropMode) ? options.cropMode : 'centre';
+  const cropMode = ALLOWED_CROP_MODES.has(options.cropMode) ? options.cropMode : 'contain';
   const kernel = ALLOWED_KERNELS.has(options.kernel) ? options.kernel : 'lanczos3';
   const maxColors =
     options.maxColors !== null && options.maxColors !== undefined && options.maxColors !== ''
@@ -73,17 +74,30 @@ export async function processImageToPixelGrid(inputBuffer, options = {}) {
     throw new Error('Could not read valid image dimensions');
   }
 
-  // Step 1: Crop into a square (min(width, height) x min(width, height))
+  // Step 1: Make a square canvas.
+  // - contain (default): fit the FULL image, pad with transparency (never cuts)
+  // - centre/attention/entropy: cover-crop to the shorter side (old behavior)
   const cropStart = performance.now();
-  const squareSide = Math.min(meta.width, meta.height);
-  const croppedSquareBuffer = await sharp(normalizedBuffer)
-    .resize(squareSide, squareSide, {
-      fit: 'cover',
-      position: cropMode,
-    })
-    .ensureAlpha()
-    .png()
-    .toBuffer();
+  const useContain = cropMode === 'contain' || !COVER_CROP_MODES.has(cropMode);
+  const squareSide = useContain
+    ? Math.max(meta.width, meta.height)
+    : Math.min(meta.width, meta.height);
+
+  let croppedSquareBuffer;
+  if (meta.width === meta.height) {
+    // Already square — keep every pixel, no cover-crop resampling.
+    croppedSquareBuffer = await sharp(normalizedBuffer).ensureAlpha().png().toBuffer();
+  } else {
+    croppedSquareBuffer = await sharp(normalizedBuffer)
+      .resize(squareSide, squareSide, {
+        fit: useContain ? 'contain' : 'cover',
+        position: useContain ? 'centre' : cropMode,
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+      })
+      .ensureAlpha()
+      .png()
+      .toBuffer();
+  }
   const cropMs = performance.now() - cropStart;
 
   const croppedPreviewBuffer =
