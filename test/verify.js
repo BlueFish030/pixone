@@ -343,8 +343,9 @@ async function runTests() {
 
   const htmlRes = await dispatchMockRequest(server, 'GET', '/');
   assert.equal(htmlRes.status, 200);
-  assert.ok(htmlRes.body.includes('Hybrid Sprite Filters'));
-  assert.ok(htmlRes.body.includes('Apply Settings to All Frames'));
+  assert.ok(htmlRes.body.includes('Photo → Pixel'));
+  assert.ok(htmlRes.body.includes('GIF → Pixel GIF'));
+  assert.ok(htmlRes.body.includes('Optional settings'));
 
   const healthRes = await dispatchMockRequest(server, 'GET', '/api/health');
   assert.equal(healthRes.status, 200);

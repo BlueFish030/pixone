@@ -52,6 +52,36 @@ function readRequestBody(req) {
   });
 }
 
+const STATIC_TYPES = {
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+};
+
+async function tryServePublicFile(reqUrl, res) {
+  const relative = decodeURIComponent(reqUrl.pathname).replace(/^\/+/, '');
+  if (!relative || relative.includes('\0')) return false;
+  const filePath = path.normalize(path.join(PUBLIC_DIR, relative));
+  if (!filePath.startsWith(PUBLIC_DIR)) return false;
+  const ext = path.extname(filePath).toLowerCase();
+  const mime = STATIC_TYPES[ext];
+  if (!mime) return false;
+  try {
+    const data = await fs.readFile(filePath);
+    res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=3600' });
+    res.end(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function decodeImageBase64(input) {
   if (typeof input !== 'string' || input.trim().length === 0) {
     throw new Error('Missing imageBase64 string');
@@ -83,6 +113,11 @@ export function createPixoneServer() {
     if (req.method === 'GET' && reqUrl.pathname === '/api/health') {
       sendJson(res, 200, { ok: true, service: 'pixone', version: PIXONE_VERSION });
       return;
+    }
+
+    if (req.method === 'GET') {
+      const served = await tryServePublicFile(reqUrl, res);
+      if (served) return;
     }
 
     if (req.method === 'POST' && reqUrl.pathname === '/api/pixelate') {
