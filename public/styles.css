@@ -487,6 +487,49 @@ input[type="range"] {
   width: 100%;
 }
 
+.float-preview {
+  position: fixed;
+  z-index: 1000;
+  width: min(220px, calc(100vw - 24px));
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(108, 140, 255, 0.25);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+.float-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #12161f;
+  border-bottom: 1px solid var(--border);
+  cursor: grab;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text);
+}
+.float-preview.dragging .float-preview-header { cursor: grabbing; }
+.float-preview-body,
+.float-preview canvas {
+  display: block;
+  margin: 10px auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background:
+    linear-gradient(45deg, #1a2030 25%, transparent 25%),
+    linear-gradient(-45deg, #1a2030 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1a2030 75%),
+    linear-gradient(-45deg, transparent 75%, #1a2030 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  background-color: #0b0d12;
+}
+.float-preview canvas.white-bg { background: #ffffff; }
+
 .app-version {
   position: fixed;
   right: 10px;
