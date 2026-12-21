@@ -30,7 +30,7 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
-function readRequestBody(req) {
+function readRequestBuffer(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let totalBytes = 0;
@@ -47,9 +47,43 @@ function readRequestBody(req) {
       chunks.push(chunk);
     });
 
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+async function readRequestBody(req) {
+  return (await readRequestBuffer(req)).toString('utf8');
+}
+
+function parseJsonBody(rawBody) {
+  try {
+    return JSON.parse(rawBody);
+  } catch {
+    const err = new Error('Invalid JSON request body');
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
+async function readGifUpload(req) {
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (contentType.includes('application/json')) {
+    const parsed = parseJsonBody(await readRequestBody(req));
+    return { imageBuffer: decodeImageBase64(parsed.imageBase64), options: parsed };
+  }
+
+  const imageBuffer = await readRequestBuffer(req);
+  if (!imageBuffer.length) {
+    throw Object.assign(new Error('GIF upload is empty'), { statusCode: 400 });
+  }
+
+  let options = {};
+  const optionsHeader = req.headers['x-pixone-options'];
+  if (typeof optionsHeader === 'string' && optionsHeader.trim()) {
+    options = parseJsonBody(optionsHeader);
+  }
+  return { imageBuffer, options };
 }
 
 const STATIC_TYPES = {
@@ -162,16 +196,7 @@ export function createPixoneServer() {
     // Split a GIF into frames; first frame is returned for panel editing.
     if (req.method === 'POST' && reqUrl.pathname === '/api/gif/frames') {
       try {
-        const rawBody = await readRequestBody(req);
-        let parsed;
-        try {
-          parsed = JSON.parse(rawBody);
-        } catch {
-          sendJson(res, 400, { error: 'Invalid JSON request body' });
-          return;
-        }
-
-        const imageBuffer = decodeImageBase64(parsed.imageBase64);
+        const { imageBuffer, options: parsed } = await readGifUpload(req);
         const extracted = await extractGifFrames(imageBuffer, { maxFrames: parsed.maxFrames });
         sendJson(res, 200, {
           input: extracted.input,
@@ -197,16 +222,8 @@ export function createPixoneServer() {
     // Apply the same panel settings used on frame 0 to every GIF frame → sprite sheets.
     if (req.method === 'POST' && reqUrl.pathname === '/api/gif/spritesheet') {
       try {
-        const rawBody = await readRequestBody(req);
-        let parsed;
-        try {
-          parsed = JSON.parse(rawBody);
-        } catch {
-          sendJson(res, 400, { error: 'Invalid JSON request body' });
-          return;
-        }
-
-        const imageBuffer = decodeImageBase64(parsed.imageBase64);
+        const { imageBuffer, options: parsed } = await readGifUpload(req);
+        console.log(`GIF spritesheet start: ${imageBuffer.length} bytes`);
         const result = await processGifToSpriteSheet(imageBuffer, {
           gridSize: parsed.gridSize,
           cropMode: parsed.cropMode,
@@ -229,6 +246,9 @@ export function createPixoneServer() {
           includeFramePreviews: parsed.includeFramePreviews,
         });
 
+        console.log(
+          `GIF spritesheet done: ${result.frameCount} frames in ${result.timingMs.total} ms`
+        );
         sendJson(res, 200, result);
       } catch (err) {
         const status = err.statusCode || 400;

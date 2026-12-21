@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pixone — Pixel art from photos and GIFs</title>
   <link rel="icon" href="/logo.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=__PIXONE_VERSION__" />
 </head>
 <body>
   <div class="page">
@@ -65,13 +65,18 @@
             <span class="empty" id="pixelEmptyHint">Pixel output will appear here</span>
             <canvas id="pixelCanvas" width="256" height="256" hidden></canvas>
             <canvas id="gifPlayCanvas" width="256" height="256" hidden></canvas>
+            <div class="result-overlay" id="resultOverlay" hidden>
+              <div class="spinner" aria-hidden="true"></div>
+              <strong id="resultOverlayTitle">Making pixel art…</strong>
+              <span id="resultOverlayHint">This can take a little while for GIFs.</span>
+            </div>
           </div>
           <div class="meta" id="outMeta"></div>
           <div class="player-bar" id="gifPlayerBar" hidden>
             <button type="button" id="gifPlayToggleBtn">Pause</button>
             <button class="secondary" type="button" id="gifPlayResetBtn">Replay</button>
-            <label style="flex:1;min-width:140px">
-              Speed: <span id="gifSpeedLabel">1.0×</span>
+            <label class="speed-control">
+              <span class="label-row">Speed <strong id="gifSpeedLabel">1.0×</strong></span>
               <input type="range" id="gifSpeed" min="0.1" max="4" step="0.1" value="1" />
             </label>
           </div>
@@ -87,129 +92,147 @@
 
       <details class="advanced" id="advancedPanel">
         <summary>Optional settings</summary>
-        <div class="advanced-body">
-          <label>
-            Pixel size
-            <select id="gridSize">
-              <option value="16">16 × 16</option>
-              <option value="32">32 × 32</option>
-              <option value="64" selected>64 × 64 (default)</option>
-              <option value="128">128 × 128</option>
-            </select>
-          </label>
-          <label>
-            Square fit
-            <select id="cropMode">
-              <option value="contain" selected>Keep full image (default)</option>
-              <option value="centre">Centre crop</option>
-              <option value="attention">Smart subject crop</option>
-              <option value="entropy">High-detail crop</option>
-            </select>
-          </label>
-          <label>
-            Shrink style
-            <select id="kernel">
-              <option value="lanczos3" selected>Smooth (default)</option>
-              <option value="nearest">Hard pixels</option>
-              <option value="mitchell">Mitchell</option>
-              <option value="cubic">Cubic</option>
-              <option value="lanczos2">Lanczos2</option>
-            </select>
-          </label>
-          <label>
-            Color limit
-            <select id="maxColors">
-              <option value="">Unlimited</option>
-              <option value="32">32 colors</option>
-              <option value="16" selected>16 colors (default)</option>
-              <option value="8">8 colors</option>
-            </select>
-          </label>
-          <label>
-            Dither: <span id="ditherLabel">0.0</span>
-            <input type="range" id="dither" min="0" max="1" step="0.1" value="0" />
-          </label>
-          <label>
-            Smoothing
-            <select id="smoothMode">
-              <option value="none">Off</option>
-              <option value="kuwahara" selected>Cel flatten (default)</option>
-              <option value="bilateral">Denoise</option>
-            </select>
-          </label>
-          <label>
-            Smoothing radius
-            <select id="smoothRadius">
-              <option value="1">Subtle</option>
-              <option value="2" selected>Balanced (default)</option>
-              <option value="3">Strong</option>
-            </select>
-          </label>
-          <label>
-            Detail lines
-            <select id="detailMode">
-              <option value="off">Off</option>
-              <option value="darken" selected>Darken creases (default)</option>
-              <option value="ink">Ink lines</option>
-              <option value="sketch">Sketch only</option>
-            </select>
-          </label>
-          <label>
-            Edge threshold: <span id="edgeThresholdLabel">30</span>
-            <input type="range" id="edgeThreshold" min="10" max="75" step="1" value="30" />
-          </label>
-          <label>
-            Line strength: <span id="lineStrengthLabel">0.65</span>
-            <input type="range" id="lineStrength" min="0.2" max="1" step="0.05" value="0.65" />
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="thinLines" checked />
-            Thin detail lines
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="highlightEnabled" checked />
-            Keep eye / white highlights
-          </label>
-          <div class="sub-panel" id="highlightControls">
-            <label>
-              Highlight strength: <span id="highlightPreserveLabel">0.85</span>
-              <input type="range" id="highlightPreserve" min="0.1" max="1" step="0.05" value="0.85" />
-            </label>
-            <label class="checkbox-row">
-              <input type="checkbox" id="highlightAreaOnly" />
-              Only in selected area(s)
-            </label>
-            <div class="sub-panel" id="highlightAreaBox" hidden>
-              <div class="mini-hint" id="highlightAreaStatus">Drag on the fitted preview to select areas. (0 selected)</div>
-              <div class="mini-btn-row">
-                <button class="secondary mini" id="undoRegionBtn" type="button" disabled>Undo</button>
-                <button class="secondary mini" id="clearRegionsBtn" type="button" disabled>Clear</button>
-              </div>
+        <div class="settings">
+          <section class="settings-group">
+            <h3>Size and color</h3>
+            <div class="field-grid">
+              <label>
+                Pixel size
+                <select id="gridSize">
+                  <option value="16">16 × 16</option>
+                  <option value="32">32 × 32</option>
+                  <option value="64" selected>64 × 64</option>
+                  <option value="128">128 × 128</option>
+                </select>
+              </label>
+              <label>
+                Square fit
+                <select id="cropMode">
+                  <option value="contain" selected>Keep full image</option>
+                  <option value="centre">Centre crop</option>
+                  <option value="attention">Smart subject crop</option>
+                  <option value="entropy">High-detail crop</option>
+                </select>
+              </label>
+              <label>
+                Color limit
+                <select id="maxColors">
+                  <option value="">Unlimited</option>
+                  <option value="32">32 colors</option>
+                  <option value="16" selected>16 colors</option>
+                  <option value="8">8 colors</option>
+                </select>
+              </label>
+              <label>
+                Shrink style
+                <select id="kernel">
+                  <option value="lanczos3" selected>Smooth</option>
+                  <option value="nearest">Hard pixels</option>
+                  <option value="mitchell">Mitchell</option>
+                  <option value="cubic">Cubic</option>
+                  <option value="lanczos2">Lanczos2</option>
+                </select>
+              </label>
+              <label class="span-2">
+                <span class="label-row">Dither <strong id="ditherLabel">0.0</strong></span>
+                <input type="range" id="dither" min="0" max="1" step="0.1" value="0" />
+              </label>
             </div>
-          </div>
-          <label>
-            Outline
-            <select id="outlineMode">
-              <option value="none">Off</option>
-              <option value="selout" selected>Soft dark outline (default)</option>
-              <option value="black">Solid black</option>
-            </select>
-          </label>
-          <label>
-            Outline corners
-            <select id="outlineNeighbors">
-              <option value="4" selected>Crisp (default)</option>
-              <option value="8">Rounded</option>
-            </select>
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="showGridLines" />
-            Show cell grid lines
-          </label>
-          <label class="checkbox-row">
-            <input type="checkbox" id="whiteBgPreview" />
-            White background under result
-          </label>
+          </section>
+
+          <section class="settings-group">
+            <h3>Look</h3>
+            <div class="field-grid">
+              <label>
+                Smoothing
+                <select id="smoothMode">
+                  <option value="none">Off</option>
+                  <option value="kuwahara" selected>Cel flatten</option>
+                  <option value="bilateral">Denoise</option>
+                </select>
+              </label>
+              <label>
+                Smoothing radius
+                <select id="smoothRadius">
+                  <option value="1">Subtle</option>
+                  <option value="2" selected>Balanced</option>
+                  <option value="3">Strong</option>
+                </select>
+              </label>
+              <label>
+                Detail lines
+                <select id="detailMode">
+                  <option value="off">Off</option>
+                  <option value="darken" selected>Darken creases</option>
+                  <option value="ink">Ink lines</option>
+                  <option value="sketch">Sketch only</option>
+                </select>
+              </label>
+              <label>
+                Outline
+                <select id="outlineMode">
+                  <option value="none">Off</option>
+                  <option value="selout" selected>Soft dark outline</option>
+                  <option value="black">Solid black</option>
+                </select>
+              </label>
+              <label class="span-2">
+                <span class="label-row">Edge threshold <strong id="edgeThresholdLabel">30</strong></span>
+                <input type="range" id="edgeThreshold" min="10" max="75" step="1" value="30" />
+              </label>
+              <label class="span-2">
+                <span class="label-row">Line strength <strong id="lineStrengthLabel">0.65</strong></span>
+                <input type="range" id="lineStrength" min="0.2" max="1" step="0.05" value="0.65" />
+              </label>
+              <label>
+                Outline corners
+                <select id="outlineNeighbors">
+                  <option value="4" selected>Crisp</option>
+                  <option value="8">Rounded</option>
+                </select>
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="thinLines" checked />
+                Thin detail lines
+              </label>
+            </div>
+          </section>
+
+          <section class="settings-group">
+            <h3>Highlights and preview</h3>
+            <div class="field-grid">
+              <label class="checkbox-row span-2">
+                <input type="checkbox" id="highlightEnabled" checked />
+                Keep eye / white highlights
+              </label>
+              <div class="sub-panel span-2" id="highlightControls">
+                <label>
+                  <span class="label-row">Highlight strength <strong id="highlightPreserveLabel">0.85</strong></span>
+                  <input type="range" id="highlightPreserve" min="0.1" max="1" step="0.05" value="0.85" />
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="highlightAreaOnly" />
+                  Only in selected area(s)
+                </label>
+                <div class="sub-panel" id="highlightAreaBox" hidden>
+                  <div class="mini-hint" id="highlightAreaStatus">Drag on the fitted preview to select areas. (0 selected)</div>
+                  <div class="mini-btn-row">
+                    <button class="secondary mini" id="undoRegionBtn" type="button" disabled>Undo</button>
+                    <button class="secondary mini" id="clearRegionsBtn" type="button" disabled>Clear</button>
+                  </div>
+                </div>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="showGridLines" />
+                Show cell grid lines
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="whiteBgPreview" />
+                White background under result
+              </label>
+            </div>
+          </section>
+
           <div class="sub-panel" id="cropAssist" hidden>
             <div class="mini-hint">Fitted preview for highlight areas</div>
             <div class="stage" id="cropPreviewWrap" style="min-height:180px">
@@ -225,7 +248,9 @@
             </div>
             <div class="meta" id="cropMeta"></div>
           </div>
+
           <div class="sub-panel" id="gifAdvanced" hidden>
+            <h3>GIF playback</h3>
             <label>
               Sprite sheet columns
               <select id="sheetColumns">
@@ -246,10 +271,11 @@
             <div class="meta" id="gifPlayMeta"></div>
             <div class="frame-strip" id="frameStrip"></div>
             <div class="sheet-preview">
-              <img id="sheetPreview" alt="Sprite sheet preview" />
+              <img id="sheetPreview" alt="Sprite sheet preview" hidden />
             </div>
             <div class="meta" id="sheetMeta"></div>
           </div>
+
           <button class="secondary" type="button" id="processBtn">Re-run with these settings</button>
         </div>
       </details>
@@ -368,6 +394,9 @@
     const pixelStageBox = document.getElementById('pixelStageBox');
     const pixelOutputWrap = document.getElementById('pixelOutputWrap');
     const pixelEmptyHint = document.getElementById('pixelEmptyHint');
+    const resultOverlay = document.getElementById('resultOverlay');
+    const resultOverlayTitle = document.getElementById('resultOverlayTitle');
+    const resultOverlayHint = document.getElementById('resultOverlayHint');
     const pixelCanvas = document.getElementById('pixelCanvas');
     const ctx = pixelCanvas.getContext('2d');
     const floatPreview = document.getElementById('floatPreview');
@@ -385,13 +414,55 @@
     let highlightRegions = [];
     let dragRegion = null;
     let gifSourceBase64 = null;
+    let gifSourceBlob = null;
+    let gifPreviewUrl = null;
     let gifFrameInfo = null;
     let lastGifResult = null;
     let gifPlayer = { images: [], playing: false, timerId: null, index: 0, cellSize: 64 };
+    let requestToken = 0;
 
     function setStatus(msg, isError = false) {
       statusText.textContent = msg;
-      statusText.className = isError ? 'status error' : ( /…|\.\.\.|Processing|Creating|Extracting|Updating/.test(msg) ? 'status busy' : 'status');
+      statusText.className = isError ? 'status error' : ( /…|\.\.\.|Processing|Creating|Extracting|Updating|Making/.test(msg) ? 'status busy' : 'status');
+    }
+
+    function setResultBusy(isBusy, title, hint) {
+      resultOverlay.hidden = !isBusy;
+      resultOverlay.classList.toggle('error', false);
+      if (title) resultOverlayTitle.textContent = title;
+      if (hint) resultOverlayHint.textContent = hint;
+      if (isBusy) pixelEmptyHint.hidden = true;
+    }
+
+    function setResultError(message) {
+      resultOverlay.hidden = false;
+      resultOverlay.classList.add('error');
+      resultOverlayTitle.textContent = 'Could not make the pixel result';
+      resultOverlayHint.textContent = message;
+      pixelEmptyHint.hidden = true;
+    }
+
+    async function readApiJson(res) {
+      const text = await res.text();
+      let data = null;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(res.ok ? 'The server returned an unreadable response' : `Request failed (${res.status})`);
+      }
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    function setDropzoneCompact(isCompact) {
+      dropzone.classList.toggle('compact', Boolean(isCompact));
+    }
+
+    function revokeGifPreviewUrl() {
+      if (gifPreviewUrl) {
+        URL.revokeObjectURL(gifPreviewUrl);
+        gifPreviewUrl = null;
+      }
     }
 
     function setUiMode(mode) {
@@ -413,16 +484,19 @@
       downloadPngBtn.hidden = isGif;
       downloadSheetBtn.hidden = !isGif;
       downloadStripBtn.hidden = !isGif;
-      gifAdvanced.hidden = !isGif;
+      gifAdvanced.hidden = true;
       gifPlayerBar.hidden = true;
       pixelCanvas.hidden = true;
       gifPlayCanvas.hidden = true;
       pixelEmptyHint.hidden = false;
+      setResultBusy(false);
+      resultOverlay.hidden = true;
       origPreview.removeAttribute('src');
       origEmpty.hidden = false;
       currentImageBase64 = null;
       lastResult = null;
       clearGifMode();
+      setDropzoneCompact(false);
       downloadPngBtn.disabled = true;
       setStatus('Ready');
     }
@@ -439,6 +513,8 @@
     function clearGifMode() {
       stopGifPlayer();
       gifSourceBase64 = null;
+      gifSourceBlob = null;
+      revokeGifPreviewUrl();
       gifFrameInfo = null;
       lastGifResult = null;
       gifPlayer.images = [];
@@ -447,6 +523,7 @@
       gifPlayStage.hidden = true;
       gifPlayerBar.hidden = true;
       sheetPreview.removeAttribute('src');
+      sheetPreview.hidden = true;
       downloadSheetBtn.disabled = true;
       downloadStripBtn.disabled = true;
       gifPlayMeta.textContent = '';
@@ -622,19 +699,26 @@
       highlightRegions = [];
       dragRegion = null;
       clearGifMode();
+      setDropzoneCompact(true);
       processBtn.disabled = false;
       syncControlStates();
       runPipeline();
     }
 
-    async function loadGifBase64(dataUrl) {
-      setStatus('Creating pixel GIF…');
-      gifSourceBase64 = dataUrl;
-      origPreview.src = dataUrl;
+    async function loadGifSource(blob, previewUrl) {
+      setStatus('Making pixel GIF…');
+      setResultBusy(true, 'Making pixel GIF…', 'Applying the default look to every frame.');
+      gifSourceBlob = blob;
+      gifSourceBase64 = previewUrl;
+      origPreview.src = previewUrl;
       origEmpty.hidden = true;
       currentImageBase64 = null;
       lastResult = null;
       highlightRegions = [];
+      setDropzoneCompact(true);
+      pixelCanvas.hidden = true;
+      gifPlayCanvas.hidden = true;
+      gifPlayerBar.hidden = true;
       await applyGifPipeline();
     }
 
@@ -766,12 +850,14 @@
     }
 
     async function runPipeline() {
-      if (uiMode === 'gif' && gifSourceBase64) {
+      if (uiMode === 'gif' && (gifSourceBlob || gifSourceBase64)) {
         await applyGifPipeline();
         return;
       }
       if (!currentImageBase64) return;
-      setStatus('Creating pixel art…');
+      const token = ++requestToken;
+      setStatus('Making pixel art…');
+      setResultBusy(true, 'Making pixel art…', 'Applying the default look.');
       processBtn.disabled = true;
       try {
         const res = await fetch('/api/pixelate', {
@@ -782,8 +868,8 @@
             ...collectPipelineOptions({ includeGrid: true }),
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Request failed');
+        const data = await readApiJson(res);
+        if (token !== requestToken || uiMode !== 'image') return;
         lastResult = data;
         origMeta.textContent = `${data.input.width} × ${data.input.height}`;
         cropPreview.src = data.crop.previewDataUrl;
@@ -791,67 +877,103 @@
         syncCropOverlayLayout();
         renderPixelOutput();
         downloadPngBtn.disabled = false;
+        setResultBusy(false);
+        resultOverlay.hidden = true;
         setStatus('Done');
       } catch (err) {
+        if (token !== requestToken) return;
         setStatus(err.message, true);
+        setResultError(err.message);
       } finally {
-        processBtn.disabled = false;
+        if (token === requestToken) processBtn.disabled = false;
       }
     }
 
     async function applyGifPipeline() {
-      if (!gifSourceBase64) return;
-      setStatus('Creating pixel GIF…');
+      if (!gifSourceBlob && !gifSourceBase64) return;
+      const token = ++requestToken;
+      setStatus('Making pixel GIF…');
+      setResultBusy(true, 'Making pixel GIF…', 'Applying the default look to every frame.');
       processBtn.disabled = true;
       try {
-        const res = await fetch('/api/gif/spritesheet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: gifSourceBase64,
-            ...collectPipelineOptions({
-              sheetColumns: sheetColumnsEl.value === '' ? null : Number(sheetColumnsEl.value),
-              includeFramePreviews: true,
-              includeFrameGrids: false,
-            }),
-          }),
+        const options = collectPipelineOptions({
+          sheetColumns: sheetColumnsEl.value === '' ? null : Number(sheetColumnsEl.value),
+          includeFramePreviews: true,
+          includeFrameGrids: false,
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'GIF sprite sheet failed');
+        const res = gifSourceBlob
+          ? await fetch('/api/gif/spritesheet', {
+              method: 'POST',
+              headers: {
+                'Content-Type': gifSourceBlob.type || 'image/gif',
+                'X-Pixone-Options': JSON.stringify(options),
+              },
+              body: gifSourceBlob,
+            })
+          : await fetch('/api/gif/spritesheet', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                imageBase64: gifSourceBase64,
+                ...options,
+              }),
+            });
+        const data = await readApiJson(res);
+        if (token !== requestToken || uiMode !== 'gif') return;
         lastGifResult = data;
         sheetPreview.src = data.spriteSheet.dataUrl;
+        sheetPreview.hidden = false;
         sheetMeta.textContent = `${data.frameCount} frames`;
         downloadSheetBtn.disabled = false;
         downloadStripBtn.disabled = false;
         origMeta.textContent = `${data.input.width} × ${data.input.height} • ${data.frameCount} frames`;
         outMeta.textContent = `${data.spriteSheet.cellSize} × ${data.spriteSheet.cellSize} pixel GIF`;
+        if (data.firstFrame?.crop?.previewDataUrl) {
+          cropPreview.src = data.firstFrame.crop.previewDataUrl;
+          cropMeta.textContent = `${data.firstFrame.crop.side} × ${data.firstFrame.crop.side}`;
+        }
+        if (data.input?.truncated) {
+          sheetMeta.textContent = `${data.frameCount} frames (first ${data.frameCount} used)`;
+        }
         if (Array.isArray(data.frames) && data.frames[0]?.dataUrl) {
           renderGifFrameStrip(data.frames);
           await loadGifPlayerImages(data.frames, data.spriteSheet.cellSize);
+          gifAdvanced.hidden = false;
+        } else {
+          throw new Error('The pixel GIF came back without playable frames');
         }
+        setResultBusy(false);
+        resultOverlay.hidden = true;
         setStatus('Done');
       } catch (err) {
+        if (token !== requestToken) return;
         setStatus(err.message, true);
+        setResultError(err.message);
       } finally {
-        processBtn.disabled = false;
+        if (token === requestToken) processBtn.disabled = false;
       }
     }
 
     function readFile(file) {
+      if (file.size > 18 * 1024 * 1024) {
+        setStatus('File is larger than 18MB', true);
+        setResultError('That file is larger than 18MB. Use a shorter GIF or a smaller photo.');
+        return;
+      }
+      const isGif =
+        (file.type && file.type.toLowerCase() === 'image/gif') ||
+        /\.gif$/i.test(file.name || '');
+      if (isGif) {
+        if (uiMode !== 'gif') setUiMode('gif');
+        revokeGifPreviewUrl();
+        gifPreviewUrl = URL.createObjectURL(file);
+        loadGifSource(file, gifPreviewUrl);
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
-        const dataUrl = reader.result;
-        const isGif =
-          (file.type && file.type.toLowerCase() === 'image/gif') ||
-          /\.gif$/i.test(file.name || '') ||
-          (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/gif'));
-        if (isGif) {
-          if (uiMode !== 'gif') setUiMode('gif');
-          loadGifBase64(dataUrl);
-        } else {
-          if (uiMode !== 'image') setUiMode('image');
-          loadImageBase64(dataUrl);
-        }
+        if (uiMode !== 'image') setUiMode('image');
+        loadImageBase64(reader.result);
       };
       reader.readAsDataURL(file);
     }
@@ -911,9 +1033,9 @@
         const res = await fetch('/sample.gif');
         if (!res.ok) throw new Error('Could not load the sample GIF');
         const blob = await res.blob();
-        const reader = new FileReader();
-        reader.onload = () => loadGifBase64(reader.result);
-        reader.readAsDataURL(blob);
+        revokeGifPreviewUrl();
+        gifPreviewUrl = URL.createObjectURL(blob);
+        await loadGifSource(blob, gifPreviewUrl);
       } catch (err) {
         setStatus(err.message, true);
       }

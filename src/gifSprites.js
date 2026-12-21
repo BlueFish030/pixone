@@ -9,7 +9,7 @@ export const MAX_SHEET_COLUMNS = 16;
  * Extract individual GIF (or animated WebP) frames as PNG buffers.
  * Returns frame images, delays, and animation metadata.
  */
-export async function extractGifFrames(inputBuffer, { maxFrames = MAX_GIF_FRAMES } = {}) {
+export async function extractGifFrames(inputBuffer, { maxFrames = MAX_GIF_FRAMES, includeDataUrls = true } = {}) {
   const meta = await sharp(inputBuffer, { animated: true, pages: -1 }).metadata();
   const format = meta.format || 'unknown';
 
@@ -42,7 +42,7 @@ export async function extractGifFrames(inputBuffer, { maxFrames = MAX_GIF_FRAMES
       height: frameMeta.height,
       bytes: pngBuffer.length,
       buffer: pngBuffer,
-      dataUrl: `data:image/png;base64,${pngBuffer.toString('base64')}`,
+      dataUrl: includeDataUrls ? `data:image/png;base64,${pngBuffer.toString('base64')}` : undefined,
     });
   }
 
@@ -131,7 +131,10 @@ export async function processGifToSpriteSheet(inputBuffer, options = {}) {
       ? Number(options.sheetColumns)
       : null;
 
-  const extracted = await extractGifFrames(inputBuffer, { maxFrames: options.maxFrames });
+  const extracted = await extractGifFrames(inputBuffer, {
+    maxFrames: options.maxFrames,
+    includeDataUrls: false,
+  });
   const frameResults = [];
   const processedPngs = [];
   let firstFrameResult = null;
