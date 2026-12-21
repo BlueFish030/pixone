@@ -909,6 +909,7 @@
       e.stopPropagation();
       try {
         const res = await fetch('/sample.gif');
+        if (!res.ok) throw new Error('Could not load the sample GIF');
         const blob = await res.blob();
         const reader = new FileReader();
         reader.onload = () => loadGifBase64(reader.result);
