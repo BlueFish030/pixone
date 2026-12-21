@@ -32,7 +32,7 @@
         <img src="/icon-gif.svg" alt="" />
         <div>
           <strong>GIF → Pixel GIF</strong>
-          <span>Animated GIF in, pixel animation out</span>
+          <span>Animated GIF or WebP in, pixel animation out</span>
         </div>
       </button>
     </div>
@@ -119,15 +119,15 @@
                 <select id="maxColors">
                   <option value="">Unlimited</option>
                   <option value="32">32 colors</option>
-                  <option value="16" selected>16 colors</option>
-                  <option value="8">8 colors</option>
+                  <option value="16">16 colors</option>
+                  <option value="8" selected>8 colors</option>
                 </select>
               </label>
               <label>
                 Shrink style
                 <select id="kernel">
-                  <option value="lanczos3" selected>Smooth</option>
-                  <option value="nearest">Hard pixels</option>
+                  <option value="lanczos3">Smooth</option>
+                  <option value="nearest" selected>Hard pixels</option>
                   <option value="mitchell">Mitchell</option>
                   <option value="cubic">Cubic</option>
                   <option value="lanczos2">Lanczos2</option>
@@ -146,8 +146,8 @@
               <label>
                 Smoothing
                 <select id="smoothMode">
-                  <option value="none">Off</option>
-                  <option value="kuwahara" selected>Cel flatten</option>
+                  <option value="none" selected>Off</option>
+                  <option value="kuwahara">Cel flatten</option>
                   <option value="bilateral">Denoise</option>
                 </select>
               </label>
@@ -177,18 +177,18 @@
                 </select>
               </label>
               <label class="span-2">
-                <span class="label-row">Edge threshold <strong id="edgeThresholdLabel">30</strong></span>
-                <input type="range" id="edgeThreshold" min="10" max="75" step="1" value="30" />
+                <span class="label-row">Edge threshold <strong id="edgeThresholdLabel">50</strong></span>
+                <input type="range" id="edgeThreshold" min="10" max="75" step="1" value="50" />
               </label>
               <label class="span-2">
-                <span class="label-row">Line strength <strong id="lineStrengthLabel">0.65</strong></span>
-                <input type="range" id="lineStrength" min="0.2" max="1" step="0.05" value="0.65" />
+                <span class="label-row">Line strength <strong id="lineStrengthLabel">0.55</strong></span>
+                <input type="range" id="lineStrength" min="0.2" max="1" step="0.05" value="0.55" />
               </label>
               <label>
                 Outline corners
                 <select id="outlineNeighbors">
-                  <option value="4" selected>Crisp</option>
-                  <option value="8">Rounded</option>
+                  <option value="4">Crisp</option>
+                  <option value="8" selected>Rounded</option>
                 </select>
               </label>
               <label class="checkbox-row">
@@ -202,7 +202,7 @@
             <h3>Highlights and preview</h3>
             <div class="field-grid">
               <label class="checkbox-row span-2">
-                <input type="checkbox" id="highlightEnabled" checked />
+                <input type="checkbox" id="highlightEnabled" />
                 Keep eye / white highlights
               </label>
               <div class="sub-panel span-2" id="highlightControls">
@@ -227,7 +227,7 @@
                 Show cell grid lines
               </label>
               <label class="checkbox-row">
-                <input type="checkbox" id="whiteBgPreview" />
+                <input type="checkbox" id="whiteBgPreview" checked />
                 White background under result
               </label>
             </div>
@@ -382,6 +382,7 @@
     const whiteBgPreviewEl = document.getElementById('whiteBgPreview');
 
     const origPreview = document.getElementById('origPreview');
+    const origStage = document.getElementById('origStage');
     const cropPreviewWrap = document.getElementById('cropPreviewWrap');
     const cropStageInner = document.getElementById('cropStageInner');
     const cropPreview = document.getElementById('cropPreview');
@@ -473,11 +474,11 @@
       modeImageBtn.setAttribute('aria-selected', String(!isGif));
       modeGifBtn.setAttribute('aria-selected', String(isGif));
       dropIcon.src = isGif ? '/icon-gif.svg' : '/icon-image.svg';
-      dropTitle.textContent = isGif ? 'Drop a GIF here' : 'Drop a photo here';
+      dropTitle.textContent = isGif ? 'Drop a GIF or WebP here' : 'Drop a photo here';
       dropHint.textContent = isGif
-        ? 'Animated GIF. Default look is applied to every frame automatically.'
+        ? 'Animated GIF or WebP. Default look is applied to every frame automatically.'
         : 'PNG, JPG, or WebP. Default look is applied automatically.';
-      fileInput.accept = isGif ? 'image/gif,.gif' : 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
+      fileInput.accept = isGif ? 'image/gif,image/webp,.gif,.webp' : 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
       sampleCatBtn.hidden = isGif;
       sampleGifBtn.hidden = !isGif;
       resultTitle.textContent = isGif ? 'Pixel GIF' : 'Pixel result';
@@ -601,21 +602,47 @@
       return { x, y, w, h };
     }
 
+    function getSquarePreviewCssSize() {
+      const stageW = origStage.clientWidth || pixelOutputWrap.clientWidth || 280;
+      const stageH = origStage.clientHeight || pixelOutputWrap.clientHeight || 280;
+      const resultW = pixelOutputWrap.clientWidth || stageW;
+      const resultH = pixelOutputWrap.clientHeight || stageH;
+      const stageFit = Math.floor(Math.min(resultW, resultH, stageW, stageH));
+      const nw = origPreview.naturalWidth;
+      const nh = origPreview.naturalHeight;
+      if (!nw || !nh) return Math.max(96, stageFit);
+      const scale = Math.min(stageW / nw, stageH / nh);
+      const originalDisplayed = Math.floor(Math.max(nw, nh) * scale);
+      return Math.max(96, Math.min(stageFit, originalDisplayed));
+    }
+
+    function applySquarePreviewSize(canvas, cssSize) {
+      const size = Math.max(1, Math.round(cssSize));
+      canvas.style.width = `${size}px`;
+      canvas.style.height = `${size}px`;
+      canvas.style.maxWidth = `${size}px`;
+      canvas.style.maxHeight = `${size}px`;
+      canvas.style.flexShrink = '0';
+      return size;
+    }
+
     function drawGifPlayerFrame(frameIndex) {
       if (!gifPlayer.images.length) return;
       const img = gifPlayer.images[frameIndex];
       if (!img || !img.complete) return;
       const crop = getGifCropRect();
-      const wrapWidth = pixelOutputWrap.clientWidth ? pixelOutputWrap.clientWidth - 24 : 240;
-      const targetCss = Math.max(96, Math.min(420, wrapWidth));
-      const scale = Math.max(1, Math.floor(targetCss / Math.max(crop.w, crop.h)));
-      const cssW = crop.w * scale;
-      const cssH = crop.h * scale;
+      const targetCss = getSquarePreviewCssSize();
+      const longest = Math.max(crop.w, crop.h, 1);
+      const cssW = Math.max(1, Math.round((crop.w / longest) * targetCss));
+      const cssH = Math.max(1, Math.round((crop.h / longest) * targetCss));
       const dpr = window.devicePixelRatio || 1;
-      gifPlayCanvas.width = Math.round(cssW * dpr);
-      gifPlayCanvas.height = Math.round(cssH * dpr);
+      gifPlayCanvas.width = Math.max(1, Math.round(cssW * dpr));
+      gifPlayCanvas.height = Math.max(1, Math.round(cssH * dpr));
       gifPlayCanvas.style.width = `${cssW}px`;
       gifPlayCanvas.style.height = `${cssH}px`;
+      gifPlayCanvas.style.maxWidth = `${cssW}px`;
+      gifPlayCanvas.style.maxHeight = `${cssH}px`;
+      gifPlayCanvas.style.flexShrink = '0';
       gifPlayCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       gifPlayCtx.imageSmoothingEnabled = false;
       gifPlayCtx.clearRect(0, 0, cssW, cssH);
@@ -782,14 +809,11 @@
       const grid = lastResult.output.grid;
       const size = lastResult.output.gridSize;
       const dpr = window.devicePixelRatio || 1;
-      const wrapWidth = pixelOutputWrap.clientWidth ? pixelOutputWrap.clientWidth - 24 : 280;
-      const targetCss = Math.max(128, Math.min(420, wrapWidth));
-      const physCell = Math.max(1, Math.floor((targetCss * dpr) / size));
+      const targetCss = applySquarePreviewSize(pixelCanvas, getSquarePreviewCssSize());
+      const physCell = Math.max(1, Math.round((targetCss * dpr) / size));
       const totalPhys = physCell * size;
       pixelCanvas.width = totalPhys;
       pixelCanvas.height = totalPhys;
-      pixelCanvas.style.width = `${totalPhys / dpr}px`;
-      pixelCanvas.style.height = `${totalPhys / dpr}px`;
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, totalPhys, totalPhys);
       for (let y = 0; y < size; y++) {
@@ -959,16 +983,39 @@
       }
     }
 
-    function readFile(file) {
+    function isGifFile(file) {
+      return (file.type && file.type.toLowerCase() === 'image/gif') || /\.gif$/i.test(file.name || '');
+    }
+
+    function isWebpFile(file) {
+      return (file.type && file.type.toLowerCase() === 'image/webp') || /\.webp$/i.test(file.name || '');
+    }
+
+    async function isAnimatedWebpFile(file) {
+      if (!isWebpFile(file)) return false;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (bytes.length < 16) return false;
+      const riff = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+      const webp = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+      if (riff !== 'RIFF' || webp !== 'WEBP') return false;
+      for (let i = 12; i <= bytes.length - 4; i++) {
+        if (bytes[i] === 0x41 && bytes[i + 1] === 0x4e && bytes[i + 2] === 0x49 && bytes[i + 3] === 0x4d) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    async function readFile(file) {
       if (file.size > 18 * 1024 * 1024) {
         setStatus('File is larger than 18MB', true);
         setResultError('That file is larger than 18MB. Use a shorter GIF or a smaller photo.');
         return;
       }
-      const isGif =
-        (file.type && file.type.toLowerCase() === 'image/gif') ||
-        /\.gif$/i.test(file.name || '');
-      if (isGif) {
+      const useAnimationTool =
+        isGifFile(file) ||
+        (isWebpFile(file) && (uiMode === 'gif' || await isAnimatedWebpFile(file)));
+      if (useAnimationTool) {
         if (uiMode !== 'gif') setUiMode('gif');
         revokeGifPreviewUrl();
         gifPreviewUrl = URL.createObjectURL(file);
@@ -1150,7 +1197,10 @@
     });
 
     if (typeof ResizeObserver !== 'undefined') {
-      new ResizeObserver(() => { if (uiMode === 'image') renderPixelOutput(); else if (gifPlayer.images.length) drawGifPlayerFrame(gifPlayer.index); }).observe(pixelOutputWrap);
+      const refitPreview = () => { if (uiMode === 'image') renderPixelOutput(); else if (gifPlayer.images.length) drawGifPlayerFrame(gifPlayer.index); };
+      new ResizeObserver(refitPreview).observe(pixelOutputWrap);
+      new ResizeObserver(refitPreview).observe(origStage);
+      origPreview.addEventListener('load', refitPreview);
       new ResizeObserver(() => syncCropOverlayLayout()).observe(cropPreviewWrap);
     }
 

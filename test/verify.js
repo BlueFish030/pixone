@@ -20,6 +20,11 @@ async function createTestRectImage(width = 480, height = 360, transparentBg = fa
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
+async function createTestAnimatedWebp(frameCount = 4, size = 64) {
+  const gifBuffer = await createTestAnimatedGif(frameCount, size);
+  return sharp(gifBuffer, { animated: true, pages: -1 }).webp({ loop: 0 }).toBuffer();
+}
+
 async function createTestAnimatedGif(frameCount = 4, size = 64) {
   const frameBuffers = [];
   for (let i = 0; i < frameCount; i++) {
@@ -338,6 +343,24 @@ async function runTests() {
   assert.equal(sheet.firstFrame.output.gridSize, 16);
   assert.equal(sheet.frames.length, 4);
 
+  // 5b. Animated WebP uses the same frame extraction and sprite sheet path
+  const webpBuffer = await createTestAnimatedWebp(4, 64);
+  const webpExtracted = await extractGifFrames(webpBuffer);
+  assert.equal(webpExtracted.input.format, 'webp');
+  assert.equal(webpExtracted.frames.length, 4);
+  assert.ok(webpExtracted.frames[0].dataUrl.startsWith('data:image/png;base64,'));
+  const webpSheet = await processGifToSpriteSheet(webpBuffer, {
+    gridSize: 16,
+    cropMode: 'contain',
+    kernel: 'nearest',
+    maxColors: 8,
+    sheetColumns: 2,
+    includeFramePreviews: false,
+  });
+  assert.equal(webpSheet.frameCount, 4);
+  assert.equal(webpSheet.spriteSheet.columns, 2);
+  assert.ok(webpSheet.spriteSheet.dataUrl.startsWith('data:image/png;base64,'));
+
   // 6. Test HTTP server routes without requiring loopback socket permissions
   const server = createPixoneServer();
 
@@ -345,6 +368,7 @@ async function runTests() {
   assert.equal(htmlRes.status, 200);
   assert.ok(htmlRes.body.includes('Photo → Pixel'));
   assert.ok(htmlRes.body.includes('GIF → Pixel GIF'));
+  assert.ok(htmlRes.body.includes('Animated GIF or WebP in, pixel animation out'));
   assert.ok(htmlRes.body.includes('Optional settings'));
 
   const healthRes = await dispatchMockRequest(server, 'GET', '/api/health');

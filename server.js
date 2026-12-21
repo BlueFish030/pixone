@@ -75,7 +75,7 @@ async function readGifUpload(req) {
 
   const imageBuffer = await readRequestBuffer(req);
   if (!imageBuffer.length) {
-    throw Object.assign(new Error('GIF upload is empty'), { statusCode: 400 });
+    throw Object.assign(new Error('Animation upload is empty'), { statusCode: 400 });
   }
 
   let options = {};

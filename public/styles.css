@@ -216,7 +216,7 @@ button.mini { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
 .stage img, .stage canvas {
   display: block;
   max-width: 100%;
-  max-height: 380px;
+  max-height: 100%;
   width: auto;
   height: auto;
 }
@@ -227,9 +227,19 @@ button.mini { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
   object-fit: contain;
 }
 .stage canvas {
+  flex-shrink: 0;
+  object-fit: contain;
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+  max-width: 100%;
   max-height: 100%;
+}
+#pixelCanvas,
+#gifPlayCanvas {
+  flex-shrink: 0;
+}
+#pixelCanvas {
+  aspect-ratio: 1 / 1;
 }
 .stage img:not([src]), .stage img[src=""] { display: none; }
 .empty {
@@ -529,6 +539,10 @@ input[type="range"] {
   background-color: #0b0d12;
 }
 .float-preview canvas.white-bg { background: #ffffff; }
+.float-preview canvas {
+  flex-shrink: 0;
+  object-fit: contain;
+}
 
 .app-version {
   position: fixed;
